@@ -1,0 +1,3871 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>OPERACIÓ: INVADER (2048) — Biel i Marta</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Orbitron:wght@600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #060711;
+      --neon-purple: #a855f7;
+      --neon-crimson: #f43f5e;
+      --neon-cyan: #22d3ee;
+      --warm-gold: #fbbf24;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-void);
+      color: #f8fafc;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .font-title {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .illustrated-vignette {
+      background:
+        radial-gradient(circle at 50% 45%, transparent 56%, rgba(3, 4, 10, 0.72) 100%),
+        linear-gradient(180deg, rgba(12, 18, 34, 0.22) 0%, rgba(6, 7, 17, 0.52) 100%);
+      pointer-events: none;
+    }
+
+    .glass-panel {
+      background: rgba(11, 14, 28, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(168, 85, 247, 0.36);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .warm-panel {
+      background: rgba(32, 20, 14, 0.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(251, 191, 36, 0.48);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78);
+    }
+
+    @keyframes pulseAlarm {
+      0%, 100% { box-shadow: 0 0 14px rgba(244, 63, 94, 0.45); }
+      50% { box-shadow: 0 0 28px rgba(168, 85, 247, 0.8); }
+    }
+
+    .alarm-glow {
+      animation: pulseAlarm 2.2s infinite ease-in-out;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(168, 85, 247, 0.55);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 overflow-hidden select-none">
+
+  <div id="app" class="relative w-screen h-screen overflow-hidden flex flex-col">
+
+    <!-- CANVAS PRINCIPAL D'EXPLORACIÓ I COMBAT (VISTA 2.5D IL·LUSTRADA ESTIL ZELDA) -->
+    <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+    <div class="fixed inset-0 illustrated-vignette z-10"></div>
+
+    <!-- HUD SUPERIOR: RETRAT REALISTA DEL BIEL, 20 CORS, FASE, ARMA I MENÚS -->
+    <header id="topHud" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+
+      <!-- Esquerra: Retrat realista del Biel, 20 cors i sector actual -->
+      <div class="glass-panel rounded-2xl p-2 sm:p-2.5 flex items-center gap-2.5 sm:gap-3 pointer-events-auto max-w-full">
+        <canvas id="hudBielPortrait" width="60" height="60" class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl border border-purple-400/50 bg-slate-900 shrink-0"></canvas>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-title text-xs sm:text-sm font-extrabold tracking-wider text-purple-300">BIEL</span>
+            <span id="hudStageBadge" class="text-[10px] sm:text-xs font-mono-tech px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 truncate">
+              FASE 1: ESCAPE FROM PRISON
+            </span>
+          </div>
+          <!-- 20 Cors vectorials -->
+          <div class="mt-1 flex items-center gap-1.5">
+            <div id="heartsContainer" class="flex flex-wrap gap-0.5 max-w-[215px] sm:max-w-[295px]" aria-label="Vides"></div>
+            <span id="heartsCounterText" class="font-mono-tech text-xs font-bold text-rose-300 ml-1">20/20</span>
+          </div>
+          <div id="hudZoneSubtext" class="text-[11px] text-slate-300 truncate mt-0.5">
+            Sector: Cel·la 2048 — Objectiu: Troba la clau per escapar
+          </div>
+        </div>
+      </div>
+
+      <!-- Dreta: Botons d'acció amb icones SVG vectorials -->
+      <div class="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 pointer-events-auto">
+        <button id="btnWeaponSwitch" onclick="game.cycleWeapon()" class="glass-panel hover:border-cyan-400/70 rounded-xl px-2.5 py-2 text-xs font-bold text-cyan-200 flex items-center gap-1.5 transition active:scale-95" title="Canviar Arma (Tecla Q o 1-2-3)">
+          <span id="hudWeaponSvg" class="w-4 h-4 inline-flex items-center justify-center text-cyan-300"></span>
+          <span id="hudWeaponName" class="hidden sm:inline">Pistola de Plasma</span>
+          <span id="hudWeaponLv" class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">Nv.1</span>
+        </button>
+
+        <button onclick="ui.openInventoryModal()" class="glass-panel hover:border-amber-400/70 rounded-xl px-2.5 py-2 text-xs font-bold text-amber-200 flex items-center gap-1.5 transition active:scale-95" title="Inventari i Millores">
+          <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>
+          <span class="hidden md:inline">Inventari</span>
+          <span id="hudKeysBadge" class="font-mono-tech text-[10px] bg-amber-500/20 text-amber-300 px-1.5 rounded">Claus: 0</span>
+        </button>
+
+        <button onclick="ui.openGalleryModal()" class="glass-panel hover:border-pink-400/70 rounded-xl px-2.5 py-2 text-xs font-bold text-pink-200 flex items-center gap-1.5 transition active:scale-95" title="Galeria de Records i Missatges de la Marta">
+          <svg class="w-4 h-4 text-pink-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+          <span class="hidden md:inline">Records</span>
+          <span id="hudPhotosBadge" class="font-mono-tech text-[10px] bg-pink-500/20 text-pink-300 px-1.5 rounded">0/8</span>
+        </button>
+
+        <button onclick="ui.openWorldMap()" class="glass-panel hover:border-purple-400/70 rounded-xl px-2.5 py-2 text-xs font-bold text-purple-200 flex items-center gap-1.5 transition active:scale-95" title="Mapa de les 6 Fases">
+          <svg class="w-4 h-4 text-purple-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          <span class="hidden sm:inline">Mapa</span>
+        </button>
+
+        <button onclick="introMovie.start(true)" class="glass-panel hover:border-fuchsia-400/70 rounded-xl px-2.5 py-2 text-xs font-bold text-fuchsia-200 flex items-center gap-1.5 transition active:scale-95" title="Veure Curtmetratge Introductori">
+          <svg class="w-4 h-4 text-fuchsia-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+          <span class="hidden lg:inline">Curtmetratge</span>
+        </button>
+
+        <button id="btnAudioToggle" onclick="audio.toggle()" class="glass-panel hover:border-emerald-400/70 rounded-xl px-2.5 py-2 text-xs font-bold text-emerald-300 flex items-center gap-1 transition active:scale-95" title="Música i So">
+          <svg id="iconAudioOn" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="iconAudioOff" class="w-4 h-4 hidden text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- BANNER D'AVÍS / PISTA / DESCOBRIMENT -->
+    <div id="toastBanner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-30 max-w-lg w-[92%] glass-panel border-amber-400/60 rounded-2xl px-4 py-3 text-center shadow-2xl pointer-events-none transition-all duration-300">
+      <div id="toastTitle" class="font-title text-xs font-bold text-amber-300 tracking-wider uppercase">AVÍS DEL SISTEMA</div>
+      <div id="toastMessage" class="text-xs sm:text-sm text-slate-100 mt-1 leading-snug"></div>
+    </div>
+
+    <!-- CONTROLS TÀCTILS PER A MÒBIL -->
+    <div id="touchControls" class="hidden fixed bottom-3 left-3 right-3 z-20 flex items-end justify-between pointer-events-none sm:hidden">
+      <div class="grid grid-cols-3 gap-1.5 w-36 h-36 pointer-events-auto">
+        <div></div>
+        <button data-dir="up" class="touch-dir glass-panel rounded-xl flex items-center justify-center active:bg-purple-600/60" aria-label="Amunt">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
+        </button>
+        <div></div>
+        <button data-dir="left" class="touch-dir glass-panel rounded-xl flex items-center justify-center active:bg-purple-600/60" aria-label="Esquerra">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div class="rounded-xl bg-slate-900/40 border border-slate-700/40 flex items-center justify-center">
+          <span class="w-2 h-2 rounded-full bg-purple-400/50"></span>
+        </div>
+        <button data-dir="right" class="touch-dir glass-panel rounded-xl flex items-center justify-center active:bg-purple-600/60" aria-label="Dreta">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <div></div>
+        <button data-dir="down" class="touch-dir glass-panel rounded-xl flex items-center justify-center active:bg-purple-600/60" aria-label="Avall">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div></div>
+      </div>
+
+      <div class="flex flex-col gap-2 pointer-events-auto">
+        <div class="flex gap-2">
+          <button onclick="game.interact()" class="glass-panel border-amber-400/60 rounded-2xl px-4 py-3 text-xs font-extrabold text-amber-200 active:scale-95">
+            ACCIÓ
+          </button>
+          <button onclick="game.dash()" class="glass-panel border-cyan-400/60 rounded-2xl px-4 py-3 text-xs font-extrabold text-cyan-200 active:scale-95">
+            ESQUIVA
+          </button>
+        </div>
+        <button onclick="game.attack()" class="bg-gradient-to-r from-rose-600 to-purple-600 border border-rose-300/50 rounded-2xl px-5 py-3.5 text-sm font-black text-white shadow-lg active:scale-95">
+          ATACAR
+        </button>
+      </div>
+    </div>
+
+    <!-- BARRA D'AJUDA INFERIOR EN ESCRIPTORI -->
+    <div id="desktopHint" class="hidden sm:flex fixed bottom-2.5 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-full px-4 py-1.5 text-[11px] text-slate-300 gap-4 pointer-events-none">
+      <span><strong>Fletxes / WASD</strong>: Moure en 4 direccions</span>
+      <span><strong>Espai / Z</strong>: Atacar</span>
+      <span><strong>Shift / C</strong>: Esquivar</span>
+      <span><strong>E / Enter</strong>: Obrir Cofres i Terminals</span>
+      <span><strong>1 / 2 / 3 / Q</strong>: Canviar Arma</span>
+    </div>
+
+    <!-- PANTALLA D'INICI (PORTADA 2048 SENSE EMOJIS) -->
+    <section id="screenStart" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-gradient-to-b from-slate-950/92 via-[#130b29]/92 to-slate-950/96 overflow-y-auto">
+      <div class="max-w-4xl w-full glass-panel rounded-3xl p-5 sm:p-8 my-auto relative overflow-hidden">
+        <div class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-purple-600/20 blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-rose-600/20 blur-3xl pointer-events-none"></div>
+
+        <div class="flex flex-col lg:flex-row items-center gap-6 lg:gap-8 relative z-10">
+          <!-- Retrats realistes del Biel i la Marta -->
+          <div class="flex items-center gap-4 shrink-0">
+            <div class="text-center">
+              <canvas id="startBielCanvas" width="150" height="175" class="w-32 h-36 sm:w-36 sm:h-42 rounded-2xl border-2 border-purple-400/60 bg-slate-900 shadow-xl"></canvas>
+              <span class="mt-1.5 inline-block font-title text-xs font-bold text-purple-300">BIEL</span>
+              <div class="text-[10px] text-slate-400">Protagonista</div>
+            </div>
+            <div class="flex flex-col items-center gap-1.5">
+              <svg class="w-6 h-6 text-rose-400 animate-pulse" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              <span class="font-mono-tech text-[10px] text-slate-400">2048</span>
+            </div>
+            <div class="text-center">
+              <canvas id="startMartaCanvas" width="150" height="175" class="w-32 h-36 sm:w-36 sm:h-42 rounded-2xl border-2 border-rose-400/60 bg-slate-900 shadow-xl"></canvas>
+              <span class="mt-1.5 inline-block font-title text-xs font-bold text-rose-300">MARTA</span>
+              <div class="text-[10px] text-slate-400">Per rescatar</div>
+            </div>
+          </div>
+
+          <!-- Títol, sinopsi i botons -->
+          <div class="flex-1 text-center lg:text-left">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-400/40 text-purple-200 font-mono-tech text-xs mb-2">
+              <span>ANY 2048</span>
+              <span>/</span>
+              <span>2N ANIVERSARI</span>
+              <span>/</span>
+              <span>20 CORS</span>
+            </div>
+
+            <h1 class="font-title text-2xl sm:text-4xl font-black tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-purple-300 to-rose-400">
+              OPERACIÓ: INVADER
+            </h1>
+
+            <p class="mt-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed">
+              L'any <strong>2048</strong>, la civilització biomecànica <strong>XERON</strong> ha ocupat la Terra, ha separat homes i dones i ha prohibit l'amor per provocar l'extinció humana. La <strong>Marta</strong> es troba retinguda en un centre de reclusió femení. Recorre les <strong>6 fases</strong>, supera les proves sobre la vostra història, descobreix cofres amb records reals i allibera el planeta junts.
+            </p>
+
+            <div class="mt-5 flex flex-col sm:flex-row flex-wrap items-center justify-center lg:justify-start gap-2.5">
+              <button onclick="introMovie.start(false)" class="w-full sm:w-auto px-5 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-purple-600 to-rose-600 hover:from-cyan-400 hover:to-rose-500 text-white font-extrabold text-xs sm:text-sm shadow-xl transition transform hover:scale-[1.02] active:scale-95">
+                CURTMETRATGE I COMENÇAR
+              </button>
+
+              <button id="btnContinueSave" onclick="game.continueSavedGame()" class="hidden w-full sm:w-auto px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg transition transform hover:scale-[1.02] active:scale-95">
+                CONTINUAR (<span id="continueStageName">Fase 1</span>)
+              </button>
+
+              <button onclick="ui.openWorldMap(true)" class="w-full sm:w-auto px-4 py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm transition active:scale-95">
+                MAPA DE FASES
+              </button>
+
+              <button onclick="game.startDirectNoIntro()" class="w-full sm:w-auto px-4 py-3 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-purple-500/40 text-purple-200 font-bold text-xs sm:text-sm transition active:scale-95">
+                JUGAR DIRECTAMENT
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CURTMETRATGE ANIMAT D'INTRODUCCIÓ I CONTEXT -->
+    <section id="screenIntroMovie" class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col justify-between overflow-hidden">
+      <canvas id="introCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+      <div class="relative z-10 p-3 sm:p-6 flex items-center justify-between gap-2 bg-gradient-to-b from-slate-950/92 via-slate-950/55 to-transparent">
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <span class="px-3 py-1 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/50 text-fuchsia-200 font-mono-tech text-[11px] sm:text-xs font-bold">
+            CURTMETRATGE — CONTEXT I MISSIÓ
+          </span>
+          <span id="introSceneCounter" class="font-mono-tech text-xs text-cyan-300 font-bold">
+            ESCENA 1 / 6
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btnIntroAudio" onclick="audio.toggle()" class="px-3 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-600 text-xs font-bold text-emerald-300 transition">
+            So Actiu
+          </button>
+          <button onclick="introMovie.skipToGame()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-purple-600 hover:from-rose-500 hover:to-purple-500 text-white text-xs sm:text-sm font-extrabold shadow-lg transition">
+            SALTAR INTRO
+          </button>
+        </div>
+      </div>
+
+      <div class="relative z-10 p-4 sm:p-8 bg-gradient-to-t from-slate-950 via-slate-950/94 to-transparent">
+        <div class="max-w-3xl mx-auto text-center">
+          <h2 id="introSceneTitle" class="font-title text-base sm:text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-fuchsia-300 to-amber-200 mb-2">
+            ESCENA 1 — ANY 2048: LA INVASIÓ XERON
+          </h2>
+          <p id="introSceneText" class="text-xs sm:text-base text-slate-100 leading-relaxed min-h-[3.2rem]">
+            Carregant transmissió...
+          </p>
+
+          <div class="mt-4 flex items-center gap-2 sm:gap-3">
+            <button onclick="introMovie.prevScene()" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 transition">
+              Anterior
+            </button>
+            <div class="flex-1 h-2.5 bg-slate-800/90 rounded-full overflow-hidden border border-slate-700">
+              <div id="introProgressBar" class="h-full bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-amber-400 transition-all duration-100" style="width: 0%"></div>
+            </div>
+            <button onclick="introMovie.nextScene()" class="px-3 py-1.5 rounded-xl bg-purple-700/90 hover:bg-purple-600 border border-purple-400/50 text-xs font-bold text-white transition">
+              Següent
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODAL DE PREGUNTES (TEST I RESPOSTA ESCRITA) -->
+    <div id="modalQuestion" class="hidden fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div class="max-w-xl w-full glass-panel border-purple-400/60 rounded-3xl p-5 sm:p-6 my-auto">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span id="qTypeBadge" class="px-3 py-1 rounded-full text-xs font-mono-tech font-bold bg-purple-500/25 text-purple-200 border border-purple-400/40">
+            PROVA XERON — TEST
+          </span>
+          <span id="qLivesBadge" class="font-mono-tech text-xs font-bold text-rose-300">
+            Vides: 20 / 20
+          </span>
+        </div>
+
+        <h3 id="qPrompt" class="text-base sm:text-xl font-extrabold text-white leading-snug mb-4">
+          Pregunta...
+        </h3>
+
+        <div id="qOptionsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+
+        <div id="qWrittenContainer" class="hidden space-y-3">
+          <input id="qWrittenInput" type="text" placeholder="Escriu la resposta aquí..." autocomplete="off"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-900/90 border border-purple-400/50 focus:border-cyan-400 focus:outline-none text-sm sm:text-base text-white placeholder-slate-500" />
+          <div class="text-[11px] text-slate-400">
+            Es validen respostes clau i variants habituals en català. Si falles, un invasor XERON t'atacarà i perdràs 1 cor.
+          </div>
+          <button onclick="questionSystem.submitWritten()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-purple-600 to-rose-600 hover:from-purple-500 hover:to-rose-500 font-extrabold text-sm text-white shadow-lg transition">
+            CONFIRMAR RESPOSTA
+          </button>
+        </div>
+
+        <div id="qFeedback" class="hidden mt-4 p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold"></div>
+      </div>
+    </div>
+
+    <!-- MODAL PROVA ESPECIAL HACKER XERON -->
+    <div id="modalHacker" class="hidden fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div class="max-w-lg w-full glass-panel border-cyan-400/60 rounded-3xl p-5 sm:p-6 my-auto">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-mono-tech text-xs font-bold text-cyan-300 uppercase tracking-wider">
+            PROTOCOL HACKER XERON
+          </span>
+          <button onclick="hackerSystem.close()" class="text-slate-400 hover:text-white text-sm font-bold px-2">Tancar</button>
+        </div>
+        <h3 class="font-title text-lg sm:text-xl font-extrabold text-white">Desxifra el Codi del Sistema</h3>
+        <p class="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
+          Combina les pistes recollides durant la missió: el dia i mes en què vau començar oficialment a sortir (<strong>DDMM</strong>) i les dues darreres xifres de l'any (<strong>24</strong>). Pistes acumulades: <span id="hackerCluesText" class="text-cyan-300 font-mono-tech"></span>
+        </p>
+
+        <div class="mt-4">
+          <label class="block text-xs font-mono-tech text-slate-400 mb-1.5">CODI D'ACCÉS (6 XIFRES)</label>
+          <input id="hackerCodeInput" type="text" maxlength="10" placeholder="Introdueix el codi"
+            class="w-full px-4 py-3 rounded-2xl bg-slate-900 border border-cyan-500/50 focus:border-emerald-400 focus:outline-none font-mono-tech text-lg tracking-widest text-center text-cyan-200" />
+        </div>
+
+        <div id="hackerFeedback" class="hidden mt-3 p-3 rounded-xl text-xs font-semibold"></div>
+
+        <div class="mt-4 flex gap-2.5">
+          <button onclick="hackerSystem.verify()" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-extrabold text-sm transition">
+            EXECUTAR DESXIFRAMENT
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL MAPA COMPLET DE LES 6 FASES -->
+    <div id="modalWorldMap" class="hidden fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div class="max-w-4xl w-full glass-panel border-purple-400/50 rounded-3xl p-5 sm:p-6 my-auto">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="font-title text-lg sm:text-2xl font-extrabold text-white">MAPA ESTRATÈGIC — ANY 2048</h2>
+            <p class="text-xs text-slate-300 mt-0.5">Completa les fases en ordre. Les fases completades no es repeteixen i desbloquegen la següent.</p>
+          </div>
+          <button onclick="ui.closeWorldMap()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Tancar</button>
+        </div>
+
+        <div id="worldMapStagesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+    </div>
+
+    <!-- MODAL INVENTARI, ARMES I MILLORES -->
+    <div id="modalInventory" class="hidden fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div class="max-w-3xl w-full glass-panel border-amber-400/50 rounded-3xl p-5 sm:p-6 my-auto">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="font-title text-lg sm:text-xl font-extrabold text-amber-300">ARSENAL, MILLORES I OBJECTES</h2>
+          <button onclick="ui.closeInventoryModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">Tancar</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-slate-900/75 border border-slate-700/80 rounded-2xl p-4">
+            <h3 class="font-title text-xs font-bold text-cyan-300 uppercase tracking-wider mb-3">3 ARMES PRINCIPALS</h3>
+            <div id="weaponsListContainer" class="space-y-2.5"></div>
+          </div>
+
+          <div class="bg-slate-900/75 border border-slate-700/80 rounded-2xl p-4 flex flex-col justify-between">
+            <div>
+              <h3 class="font-title text-xs font-bold text-amber-300 uppercase tracking-wider mb-3">OBJECTES DE MISSIÓ</h3>
+              <div id="itemsListContainer" class="space-y-2 text-xs"></div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+              <button onclick="game.useExtraHeartItem()" id="btnUseHeartItem" class="px-3 py-2 rounded-xl bg-rose-600/30 hover:bg-rose-600/50 border border-rose-400/50 text-rose-200 text-xs font-bold transition disabled:opacity-40">
+                Recuperar Cors (<span id="invHeartCount">0</span>)
+              </button>
+              <button onclick="ui.closeInventoryModal(); hackerSystem.open();" class="px-3 py-2 rounded-xl bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-400/50 text-cyan-200 text-xs font-bold transition">
+                Hacker XERON
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL GALERIA DE RECORDS I MISSATGES SECRETS DE LA MARTA -->
+    <div id="modalGallery" class="hidden fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div class="max-w-5xl w-full glass-panel border-pink-400/50 rounded-3xl p-5 sm:p-6 my-auto max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="font-title text-lg sm:text-xl font-extrabold text-pink-300">RECORDS DE LA PARELLA I MISSATGES DE LA MARTA</h2>
+            <p class="text-xs text-slate-300">Es desbloquegen obrint cofres i avançant per les 6 fases.</p>
+          </div>
+          <button onclick="ui.closeGalleryModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">Tancar</button>
+        </div>
+
+        <div class="mb-5">
+          <h3 class="font-title text-xs font-bold text-rose-300 uppercase tracking-wider mb-2">MISSATGES SECRETS DE LA MARTA (4 TRANSMISSIONS)</h3>
+          <div id="secretMessagesContainer" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <div>
+          <h3 class="font-title text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">GALERIA DE MOMENTS (8 RECORDS EN COFRES)</h3>
+          <div id="memoriesGridContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MINI FINESTRA EMERGENT EN OBRIR COFRE, RECORD O OBJECTE -->
+    <div id="modalRewardPopup" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+      <div class="max-w-md w-full glass-panel border-amber-400/70 rounded-3xl p-5 sm:p-6 my-auto text-center shadow-2xl">
+        <div id="rewardBadge" class="inline-block px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono-tech text-[11px] font-bold uppercase tracking-wider mb-2">
+          OBJECTE ACONSEGUIT
+        </div>
+        <h3 id="rewardTitle" class="font-title text-lg sm:text-xl font-extrabold text-white">
+          Cofre Obert
+        </h3>
+
+        <div class="my-3.5 flex justify-center">
+          <canvas id="rewardIllustrationCanvas" width="300" height="155" class="rounded-2xl border border-amber-400/40 bg-slate-900 max-w-full shadow-inner"></canvas>
+        </div>
+
+        <p id="rewardDescription" class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+          Descripció detallada de la recompensa obtinguda.
+        </p>
+
+        <button onclick="ui.closeRewardPopup()" class="mt-5 w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-slate-950 font-extrabold text-xs sm:text-sm tracking-wide shadow-lg transition transform hover:scale-[1.01] active:scale-95">
+          CONTINUAR
+        </button>
+      </div>
+    </div>
+
+    <!-- PANTALLA DE GAME OVER -->
+    <div id="modalGameOver" class="hidden fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-lg flex items-center justify-center p-4">
+      <div class="max-w-md w-full glass-panel border-rose-500/70 rounded-3xl p-6 text-center alarm-glow">
+        <div class="mx-auto w-12 h-12 rounded-full bg-rose-500/20 border border-rose-400/50 flex items-center justify-center mb-3 text-rose-400">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/><line x1="4" y1="4" x2="20" y2="20"/></svg>
+        </div>
+        <h2 class="font-title text-2xl font-black text-rose-400 tracking-wider">GAME OVER</h2>
+        <p class="text-xs sm:text-sm text-slate-200 mt-2 leading-relaxed">
+          Has perdut tots els <strong>20 cors</strong>. El sistema XERON ha bloquejat el teu avançament i cal reiniciar tota l'aventura des del principi. No et rendeixis, Biel: la Marta t'espera.
+        </p>
+        <button onclick="game.restartFromZero()" class="mt-5 w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-600 via-purple-600 to-cyan-600 hover:from-rose-500 hover:to-cyan-500 text-white font-extrabold text-sm shadow-xl transition transform hover:scale-[1.02]">
+          REINICIAR PARTIDA DES DEL PRINCIPI
+        </button>
+      </div>
+    </div>
+
+    <!-- PANTALLA FINAL DE VICTÒRIA (ALLIBERAMENT DE LA TERRA) -->
+    <div id="modalVictory" class="hidden fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+      <div class="max-w-2xl w-full warm-panel rounded-3xl p-6 sm:p-8 my-auto text-center">
+        <div class="text-xs font-mono-tech uppercase tracking-widest text-amber-300 mb-1">MISSIÓ COMPLETADA — ANY 2048</div>
+        <h2 class="font-title text-xl sm:text-3xl font-black text-amber-200">SISTEMA XERON DESTRUÏT — TERRA ALLIBERADA</h2>
+        <p class="text-xs sm:text-sm text-amber-100/90 mt-2 leading-relaxed">
+          El Biel i la Marta s'abracen i es fan un petó sota un cel lliure de vigilància. L'amor ha derrotat el sistema XERON. Feliç segon aniversari, Biel i Marta.
+        </p>
+
+        <div class="my-4 flex justify-center">
+          <canvas id="victoryCoupleCanvas" width="360" height="190" class="rounded-2xl border border-amber-300/50 bg-slate-900 max-w-full"></canvas>
+        </div>
+
+        <div class="flex flex-col sm:flex-row justify-center gap-3">
+          <button onclick="document.getElementById('modalVictory').classList.add('hidden'); ui.openGalleryModal();" class="px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm transition">
+            VEURE TOTS ELS RECORDS
+          </button>
+          <button onclick="game.restartFromZero()" class="px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-xs sm:text-sm transition">
+            NOVA PARTIDA
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* ============================================================================
+       1. SINTETITZADOR D'ÀUDIO WEB AUDIO (MÚSICA AMBIENTAL OPCIONAL + EFECTES)
+       ============================================================================ */
+    const audio = {
+      ctx: null,
+      enabled: true,
+      musicTimer: null,
+      step: 0,
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended' && this.enabled) {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+
+      toggle() {
+        this.enabled = !this.enabled;
+        const onIcon = document.getElementById('iconAudioOn');
+        const offIcon = document.getElementById('iconAudioOff');
+        const introBtn = document.getElementById('btnIntroAudio');
+        if (onIcon && offIcon) {
+          onIcon.classList.toggle('hidden', !this.enabled);
+          offIcon.classList.toggle('hidden', this.enabled);
+        }
+        if (introBtn) introBtn.textContent = this.enabled ? 'So Actiu' : 'Silenciat';
+
+        if (!this.enabled) {
+          this.stopMusic();
+        } else {
+          this.init();
+          this.startMusic();
+        }
+      },
+
+      playTone(freq, type = 'triangle', duration = 0.16, gainVal = 0.055, slideTo = null) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + duration);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      },
+
+      sfxShoot(weaponId) {
+        if (weaponId === 'plasma') this.playTone(620, 'sawtooth', 0.12, 0.05, 220);
+        else if (weaponId === 'laser') this.playTone(980, 'sine', 0.16, 0.06, 360);
+        else this.playTone(280, 'triangle', 0.14, 0.07, 540);
+      },
+
+      sfxHitEnemy() {
+        this.playTone(190, 'square', 0.11, 0.05, 85);
+      },
+
+      sfxDamage() {
+        this.playTone(150, 'sawtooth', 0.28, 0.09, 55);
+      },
+
+      sfxPickup() {
+        this.playTone(523.25, 'triangle', 0.12, 0.06);
+        setTimeout(() => this.playTone(783.99, 'triangle', 0.18, 0.06), 90);
+      },
+
+      sfxSuccess() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          setTimeout(() => this.playTone(f, 'triangle', 0.18, 0.06), idx * 80);
+        });
+      },
+
+      startMusic() {
+        if (!this.enabled || this.musicTimer) return;
+        const notes = [110, 130.81, 146.83, 164.81, 146.83, 130.81, 98, 123.47];
+        this.musicTimer = setInterval(() => {
+          if (!this.enabled || game.paused) return;
+          const n = notes[this.step % notes.length];
+          this.playTone(n, 'sine', 0.45, 0.02);
+          this.step++;
+        }, 520);
+      },
+
+      stopMusic() {
+        if (this.musicTimer) {
+          clearInterval(this.musicTimer);
+          this.musicTimer = null;
+        }
+      }
+    };
+
+    /* ============================================================================
+       2. ICONES SVG NETES PER A ARMES (ZERO EMOJIS)
+       ============================================================================ */
+    const WEAPON_SVGS = {
+      plasma: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10h13l3-3h2v6h-2l-3-3H3z"/><path d="M7 10v6h3v-6"/></svg>',
+      laser: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 11h17l3-2v6l-3-2H2z"/><line x1="6" y1="11" x2="6" y2="17"/><line x1="12" y1="8" x2="12" y2="14"/></svg>',
+      blade: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/></svg>'
+    };
+
+    /* ============================================================================
+       3. DADES DE LES 6 FASES, PREGUNTES, 8 RECORDS I 4 MISSATGES SECRETS
+       ============================================================================ */
+    const STAGES_DATA = [
+      {
+        id: 1,
+        code: "FASE 1",
+        title: "ESCAPE FROM PRISON",
+        subtitle: "Presó subterrània XERON — Cel·la 2048, passadís de vigilància i sortida",
+        theme: "prison",
+        objective: "Troba la clau a la Cel·la 2048, supera la sala de seguretat i arriba a la sortida.",
+        rewardSummary: "Targeta d'accés, Mapa de la ciutat, 1r Fragment Codi XERON",
+        waves: [
+          {
+            label: "1. Cel·la 2048 i Passadís de Vigilància — Esquiva i neutralitza els vigilants",
+            enemies: [{ type: "vigilant", count: 2 }],
+            chest: { label: "Cofre de la Cel·la 2048", rewardType: "key", desc: "Clau d'escapament i 1r Fragment del Codi XERON" },
+            questionIndex: 0
+          },
+          {
+            label: "2. Sala de Seguretat — Desactiva les càmeres i respon la prova",
+            enemies: [{ type: "vigilant", count: 2 }],
+            chest: { label: "Cofre de Seguretat", rewardType: "photo", photoId: 0, desc: "Record #1 desbloquejat i Targeta d'Accés" },
+            questionIndex: 1
+          },
+          {
+            label: "3. Control d'Accés i Sortida Subterrània — Guardians XERON",
+            enemies: [{ type: "vigilant", count: 2 }, { type: "hunter", count: 1 }],
+            chest: { label: "Cofre Blindat de Sortida", rewardType: "weapon", weaponId: "laser", desc: "Has obtingut el Rifle Làser de llarg abast" },
+            questionIndex: 2
+          }
+        ]
+      },
+      {
+        id: 2,
+        code: "FASE 2",
+        title: "THE RESISTANCE",
+        subtitle: "Refugi subterrani càlid amb rebels, ordinadors de ràdio i mapes tàctics",
+        theme: "resistance",
+        objective: "Col·labora amb la resistència, obre el cofre i llegeix el missatge secret de la Marta.",
+        rewardSummary: "Mapa de la ciutat, Espasa d'Energia, Fotografia de la parella",
+        waves: [
+          {
+            label: "1. Sala Central del Refugi — Llums càlides i transmissió de la Marta",
+            enemies: [{ type: "vigilant", count: 2 }],
+            chest: { label: "Cofre de la Resistència", rewardType: "photo", photoId: 1, desc: "Record #2, Espasa d'Energia i Missatge Secret #1" },
+            questionIndex: 3
+          },
+          {
+            label: "2. Búnquer d'Enllaç — Defensa el perímetre del refugi",
+            enemies: [{ type: "hunter", count: 2 }],
+            chest: { label: "Caixa de Subministraments", rewardType: "photo", photoId: 2, desc: "Record #3 i +2 Cors Extra guardats" },
+            questionIndex: 4
+          },
+          {
+            label: "3. Accés al Túnel Urbà — Última comprovació de seguretat",
+            enemies: [{ type: "vigilant", count: 2 }],
+            chest: null,
+            questionIndex: 5
+          }
+        ]
+      },
+      {
+        id: 3,
+        code: "FASE 3",
+        title: "THE INFESTED CITY",
+        subtitle: "Ciutat ocupada de nit — Supervivència en 3 trams (Baix, Mitjà i Alt)",
+        theme: "city",
+        objective: "Travessa la ciutat carrer per carrer i supera els tres trams de supervivència.",
+        rewardSummary: "Comunicació secreta de la Marta amb pista sobre la seva reclusió",
+        waves: [
+          {
+            label: "1. Primer Tram (Dificultat Baixa) — Avinguda 2048 i passos de vianants",
+            enemies: [{ type: "vigilant", count: 3 }],
+            chest: { label: "Cofre del Carreró", rewardType: "photo", photoId: 3, desc: "Record #4 i pista sobre el sector nord" },
+            questionIndex: 6
+          },
+          {
+            label: "2. Segon Tram (Dificultat Mitjana) — Punt de descans i emboscada de caçadors",
+            enemies: [{ type: "hunter", count: 3 }],
+            chest: { label: "Cofre Ocult", rewardType: "upgrade", desc: "Millora de potència i velocitat de tret per a les armes" },
+            questionIndex: 7
+          },
+          {
+            label: "3. Tercer Tram (Dificultat Alta) — Plaça Central Infestada",
+            enemies: [{ type: "hunter", count: 3 }, { type: "vigilant", count: 2 }],
+            chest: { label: "Terminal Interceptat", rewardType: "clue", desc: "Missatge Secret #2 de la Marta interceptat" },
+            questionIndex: 8
+          }
+        ]
+      },
+      {
+        id: 4,
+        code: "FASE 4",
+        title: "XERON LABORATORY",
+        subtitle: "Laboratori alienígena amb càpsules de contenció i el Científic XERON",
+        theme: "lab",
+        objective: "Respon les preguntes personals sobre el Biel i derrota el Científic XERON.",
+        rewardSummary: "Targeta d'accés al Centre de Reclusió Femení",
+        waves: [
+          {
+            label: "1. Sala d'Experiments Biològics — Càpsules de contenció i sensors",
+            enemies: [{ type: "hunter", count: 2 }, { type: "vigilant", count: 2 }],
+            chest: { label: "Cofre del Laboratori", rewardType: "photo", photoId: 4, desc: "Record #5 i Targeta d'Accés" },
+            questionIndex: 9
+          },
+          {
+            label: "2. Galeria de Dades — Preguntes sobre el Biel i els seus somnis",
+            enemies: [{ type: "hunter", count: 3 }],
+            chest: { label: "Arca de Dades", rewardType: "photo", photoId: 5, desc: "Record #6 i +2 Cors Extra" },
+            questionIndex: 10
+          },
+          {
+            label: "3. Combat Final del Laboratori — Científic XERON",
+            enemies: [{ type: "scientist", count: 1 }, { type: "vigilant", count: 2 }],
+            chest: { label: "Targeta Mestra de Reclusió", rewardType: "passcard", desc: "Targeta d'accés al Centre de Reclusió Femení aconseguida" },
+            questionIndex: 11
+          }
+        ]
+      },
+      {
+        id: 5,
+        code: "FASE 5",
+        title: "RESCUE OPERATION",
+        subtitle: "Centre de reclusió femení — 3 Terminals, Guardià Gegant i Rescat de la Marta",
+        theme: "rescue",
+        objective: "Activa els tres terminals, venç el Guardià Gegant i rescata la Marta.",
+        rewardSummary: "Rescat de la Marta, abraçada i accés al Nucli XERON",
+        waves: [
+          {
+            label: "1. Terminal de Seguretat 1/3 — Sector de Cel·les Femení",
+            enemies: [{ type: "hunter", count: 3 }],
+            chest: { label: "Cofre del Sector A", rewardType: "photo", photoId: 6, desc: "Record #7 i Missatge Secret #3" },
+            questionIndex: 12
+          },
+          {
+            label: "2. Terminals 2/3 i 3/3 — Guardià Gegant Biomecànic",
+            enemies: [{ type: "giant_guardian", count: 1 }],
+            chest: { label: "Cofre del Guardià", rewardType: "upgrade", desc: "Millora d'energia i atac especial" },
+            questionIndex: 13
+          },
+          {
+            label: "3. Cel·la d'Alta Seguretat — Reconeixement a través del vidre i rescat de la Marta",
+            enemies: [{ type: "hunter", count: 2 }],
+            chest: { label: "Cofre del Futur", rewardType: "photo", photoId: 7, desc: "Record #8 del refugi de muntanya i el loft" },
+            questionIndex: 14,
+            rescueMarta: true
+          }
+        ]
+      },
+      {
+        id: 6,
+        code: "FASE 6",
+        title: "THE LAST HEART",
+        subtitle: "Sala central del sistema XERON — Biel i Marta contra el Superordinador",
+        theme: "core",
+        objective: "Lluita al costat de la Marta, destrueix els escuts i elimina el Superordinador XERON.",
+        rewardSummary: "Alliberament de la Terra, abraçada i petó del Biel i la Marta",
+        waves: [
+          {
+            label: "1. Avantguarda del Nucli — Defenses energètiques XERON",
+            enemies: [{ type: "hunter", count: 3 }, { type: "scientist", count: 1 }],
+            chest: null,
+            questionIndex: 15
+          },
+          {
+            label: "2. Darreres proves abans del Nucli Central",
+            enemies: [{ type: "giant_guardian", count: 1 }],
+            chest: null,
+            questionIndex: 16
+          },
+          {
+            label: "3. COMBAT FINAL: SUPERORDINADOR XERON (Biel i Marta junts)",
+            enemies: [{ type: "supercomputer", count: 1 }],
+            chest: null,
+            questionIndex: 17,
+            finalBoss: true
+          }
+        ]
+      }
+    ];
+
+    const QUESTIONS_BANK = [
+      // Fase 1
+      {
+        stage: 1,
+        type: "choice",
+        prompt: "1. On vau començar a parlar el Biel i la Marta?",
+        options: [
+          "A l'estiu de 3r d'ESO",
+          "A 1r de Batxillerat",
+          "Durant un viatge d'estiu a la muntanya",
+          "En una classe d'anglès a 2n d'ESO"
+        ],
+        answerIndex: 0,
+        enemyText: "Un Vigilant XERON dispara una descàrrega de contenció."
+      },
+      {
+        stage: 1,
+        type: "choice",
+        prompt: "2. On va passar el vostre primer petó?",
+        options: [
+          "A l'estació de tren",
+          "Al carrer Sant Jordi, durant la nit",
+          "Dins d'un cinema",
+          "A la platja de Sant Eloi"
+        ],
+        answerIndex: 1,
+        enemyText: "El Vigilant XERON activa una trampa elèctrica al passadís."
+      },
+      {
+        stage: 1,
+        type: "written",
+        prompt: "3. Quina situació inesperada vau viure al restaurant de sushi?",
+        accepted: [
+          "pistola", "una pistola", "veure una pistola", "pistola a la recepcio", "pistola a la recepció",
+          "vam veure una pistola", "vau veure una pistola", "una pistola a recepcio", "una pistola a recepció"
+        ],
+        enemyText: "Dos Guardians XERON et pressionen contra el mur."
+      },
+      // Fase 2
+      {
+        stage: 2,
+        type: "choice",
+        prompt: "4. Què portava la Marta el dia del primer petó?",
+        options: [
+          "Vestit vermell i sabates de taló",
+          "Pantalons amples i polar negre ample",
+          "Dessuadora blava i texans ajustats",
+          "Jaqueta de cuir marró i faldilla"
+        ],
+        answerIndex: 1,
+        enemyText: "Un Caçador XERON intenta tallar-te el pas."
+      },
+      {
+        stage: 2,
+        type: "written",
+        prompt: "5. Què fa instintivament la Marta quan està de broma?",
+        accepted: [
+          "dit del mig", "ensenyar el dit del mig", "el dit del mig", "dit mig", "ensenyar dit del mig",
+          "treure el dit del mig", "fer el dit del mig", "dit del cor", "ensenyar el dit",
+          "treure el dit", "fer el dit", "dit del mig quan fa broma", "ensenyar el dit del mig de broma"
+        ],
+        enemyText: "El sistema XERON detecta la broma i t'ataca amb un làser."
+      },
+      {
+        stage: 2,
+        type: "choice",
+        prompt: "6. Quan vau començar oficialment a sortir?",
+        options: [
+          "14 de febrer de 2024",
+          "28 de novembre de 2024",
+          "31 de desembre de 2024",
+          "10 de setembre de 2024"
+        ],
+        answerIndex: 1,
+        enemyText: "Un Vigilant XERON llança un pols electromagnètic."
+      },
+      // Fase 3
+      {
+        stage: 3,
+        type: "written",
+        prompt: "7. Quina cançó és especial per a la Marta dins la vostra relació?",
+        accepted: ["infrunami", "la canco infrunami", "la cançó infrunami"],
+        enemyText: "Un Caçador XERON et sorprèn des de les ombres del carrer."
+      },
+      {
+        stage: 3,
+        type: "choice",
+        prompt: "8. Quin tractament li va fer la Marta al Biel?",
+        options: [
+          "Un massatge esportiu a l'espatlla",
+          "El tractament dels polls",
+          "Un tall de cabell a màquina",
+          "Una cura d'acampada"
+        ],
+        answerIndex: 1,
+        enemyText: "Els sensors de la ciutat infestada disparen contra tu."
+      },
+      {
+        stage: 3,
+        type: "choice",
+        prompt: "9. On us agrada anar junts quan us veieu?",
+        options: [
+          "A escalar o a casa del Biel",
+          "Només a centres comercials",
+          "A pistes de patinatge sobre gel",
+          "A museus d'art modern"
+        ],
+        answerIndex: 0,
+        enemyText: "Un escamot XERON t'envolta a la plaça."
+      },
+      // Fase 4
+      {
+        stage: 4,
+        type: "written",
+        prompt: "10. Quina mania té el Biel que la Marta coneix perfectament?",
+        accepted: [
+          "rascar-se la ferida del cap", "rascarse la ferida del cap", "ferida del cap", "rascar la ferida",
+          "rascar-se el cap", "rascarse el cap", "la ferida del cap"
+        ],
+        enemyText: "El Laboratori XERON allibera una descàrrega de contenció."
+      },
+      {
+        stage: 4,
+        type: "choice",
+        prompt: "11. Què li agrada especialment al Biel fer quan està amb la Marta a casa?",
+        options: [
+          "Descansar a la seva habitació",
+          "Fer maratons de córrer al passadís",
+          "Cuinar postres elaborats durant hores",
+          "Ordenar prestatgeries"
+        ],
+        answerIndex: 0,
+        enemyText: "Un Caçador del laboratori ataca des del flanc."
+      },
+      {
+        stage: 4,
+        type: "written",
+        prompt: "12. Quin somni té el Biel per al seu futur?",
+        accepted: [
+          "viatjar lluny", "viatjar", "anar lluny", "fer grans viatges", "viatjar per el mon", "viatjar pel món"
+        ],
+        enemyText: "El Científic XERON dispara un raig analític."
+      },
+      // Fase 5
+      {
+        stage: 5,
+        type: "choice",
+        prompt: "13. Què és el que més valora la Marta del Biel?",
+        options: [
+          "El seu amor cap a ella",
+          "La seva puntualitat extrema",
+          "La seva col·lecció de rellotges",
+          "Que mai no es distreu"
+        ],
+        answerIndex: 0,
+        enemyText: "El sistema de seguretat de la presó et colpeja."
+      },
+      {
+        stage: 5,
+        type: "written",
+        prompt: "14. Quina aventura us agradaria fer junts en el futur?",
+        accepted: [
+          "refugi de muntanya", "anar a un refugi de muntanya", "un refugi de muntanya",
+          "muntanya", "la muntanya", "refugi muntanya"
+        ],
+        enemyText: "El Guardià Gegant descarrega la seva maça biomecànica."
+      },
+      {
+        stage: 5,
+        type: "choice",
+        prompt: "15. Quin sobrenom afectuós feu servir entre vosaltres?",
+        options: [
+          "Monito o amor",
+          "Capità o comandant",
+          "Tigre o falcó",
+          "Professor o doctor"
+        ],
+        answerIndex: 0,
+        enemyText: "Les càmeres de la cel·la activen un camp de xoc."
+      },
+      // Fase 6
+      {
+        stage: 6,
+        type: "written",
+        prompt: "16. Quin artista escolta especialment el Biel?",
+        accepted: ["kendrick lamar", "kendrick", "lamar"],
+        enemyText: "El Superordinador XERON envia una onada de dades hostils."
+      },
+      {
+        stage: 6,
+        type: "written",
+        prompt: "17. Què li diu habitualment el Biel a la Marta?",
+        accepted: ["t'estimo", "testimo", "t estimo", "jo tambe testimo", "jo també t'estimo"],
+        enemyText: "El Guardià del Nucli dispara un canó d'energia lila."
+      },
+      {
+        stage: 6,
+        type: "choice",
+        prompt: "18. Quina aventura us agradaria fer junts per tancar el cercle?",
+        options: [
+          "Viatjar junts, especialment a la muntanya",
+          "Tancar-nos per sempre en un soterrani",
+          "No sortir mai més de casa",
+          "Comprar un vaixell pirata"
+        ],
+        answerIndex: 0,
+        enemyText: "El Superordinador XERON intenta sobrecarregar el nucli."
+      }
+    ];
+
+    const MEMORIES_DATA = [
+      {
+        id: 0,
+        stage: 1,
+        title: "Estiu de 3r d'ESO i Sant Eloi",
+        desc: "Quan vau començar a parlar i la primera vegada que vau quedar sols a Sant Eloi, on només parlava el Biel.",
+        scene: "sant_eloi"
+      },
+      {
+        id: 1,
+        stage: 2,
+        title: "Nit de Tapes fent Ganyotes",
+        desc: "El Biel i la Marta a taula fent cares divertides entre tapes, plats compartits i somriures.",
+        scene: "tapas"
+      },
+      {
+        id: 2,
+        stage: 2,
+        title: "Sushi de Nit a Sant Eloi amb Hamaques",
+        desc: "Sopar sushi de nit a Sant Eloi estirats a les vostres hamaques sota les llums càlides, i l'anècdota de la pistola a la recepció.",
+        scene: "hammock"
+      },
+      {
+        id: 3,
+        stage: 3,
+        title: "El Primer Petó al Carrer Sant Jordi",
+        desc: "De nit al carrer Sant Jordi: la Marta amb els seus pantalons amples i el polar negre ample fent el primer pas sense pensar-s'ho.",
+        scene: "kiss"
+      },
+      {
+        id: 4,
+        stage: 4,
+        title: "28 de Novembre de 2024 — L'Arbre de Nadal",
+        desc: "Durant la il·luminació de l'arbre de Nadal, amb el cor bategant molt ràpid, el Biel va preguntar: Vols sortir amb mi?",
+        scene: "christmas"
+      },
+      {
+        id: 5,
+        stage: 4,
+        title: "Carbonara, Guitarra i Descans a Casa",
+        desc: "Plats de carbonara, tardes tocant la guitarra, escoltant Kendrick Lamar i descansant junts a l'habitació del Biel.",
+        scene: "home_music"
+      },
+      {
+        id: 6,
+        stage: 5,
+        title: "Escalada, Infrunami i Bromes Internes",
+        desc: "Tardes anant a escalar, escoltant Infrunami, el tractament dels polls i el cucu que sempre fa riure la Marta.",
+        scene: "climbing"
+      },
+      {
+        id: 7,
+        stage: 5,
+        title: "El Futur: Loft Acollidor i Refugi de Muntanya",
+        desc: "Viatjar lluny junts, un loft amb llums càlides i una escapada pendent a un refugi de muntanya. Sempre junts, monito / amor.",
+        scene: "mountain"
+      }
+    ];
+
+    const SECRET_MESSAGES = [
+      {
+        id: 1,
+        stageReq: 2,
+        from: "Missatge Secret 1 — Interceptat a La Resistència",
+        text: "No sé quant temps podré aguantar aquí, però pensar en tu em dona forces. No et rendeixis."
+      },
+      {
+        id: 2,
+        stageReq: 3,
+        from: "Missatge Secret 2 — Senyal des de la Ciutat Infestada",
+        text: "M'han traslladat cap al sector nord, passant pel laboratori fins al centre de reclusió femení. Recorda la nostra data: 281124."
+      },
+      {
+        id: 3,
+        stageReq: 4,
+        from: "Missatge Secret 3 — Freqüència del Laboratori XERON",
+        text: "Cada nit penso en les nostres tardes junts i en el nostre futur. Quan aconsegueixis la targeta d'accés, vine a buscar-me."
+      },
+      {
+        id: 4,
+        stageReq: 5,
+        from: "Missatge Secret 4 — Darrera transmissió des de la cel·la",
+        text: "Ja et veig a través del vidre, amor. Obre la porta i destruïm junts el Superordinador XERON."
+      }
+    ];
+
+    /* ============================================================================
+       4. MOTOR D'ART REALISTA I DETALLAT (RETRATS FIDELS, SPRITES 2.5D, FASES)
+       ============================================================================ */
+    const art = {
+      // BIEL: cabell castany fosc espès i despentinat al front, celles poblades, ulls marrons foscos, nas recte, pell càlida
+      drawBiel(ctx, x, y, facing = 0, walkPhase = 0, attackAnim = 0, dashAnim = 0, scale = 1.0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        const bob = Math.abs(Math.sin(walkPhase)) * 3.0;
+        const stride = Math.sin(walkPhase) * 6.5;
+        const lean = dashAnim > 0 ? 0.16 : (attackAnim > 0 ? 0.1 : 0);
+        ctx.rotate(lean);
+
+        // Ombra realista a terra
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(0, 24, 16, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pantalons foscos i botes tàctiques
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 6.2;
+        ctx.strokeStyle = '#181c26';
+        ctx.beginPath();
+        ctx.moveTo(-5, 10 - bob);
+        ctx.lineTo(-5.5 - stride * 0.5, 22);
+        ctx.moveTo(5, 10 - bob);
+        ctx.lineTo(5.5 + stride * 0.5, 22);
+        ctx.stroke();
+
+        // Tors: samarreta fosca / jaqueta lleugera d'aventurer
+        const torsoGrad = ctx.createLinearGradient(-12, -8, 12, 12);
+        torsoGrad.addColorStop(0, '#222630');
+        torsoGrad.addColorStop(0.5, '#161922');
+        torsoGrad.addColorStop(1, '#0e1017');
+        ctx.fillStyle = torsoGrad;
+        ctx.beginPath();
+        ctx.roundRect(-11.5, -7 - bob, 23, 19, 6);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Coll anatòmic
+        ctx.fillStyle = '#cfa07e';
+        ctx.fillRect(-3.8, -11 - bob, 7.6, 6);
+
+        // Braços amb pell càlida i textura natural
+        ctx.strokeStyle = '#dfb18f';
+        ctx.lineWidth = 4.8;
+        ctx.beginPath();
+        ctx.moveTo(-10, -3 - bob);
+        ctx.lineTo(-13, 6 - bob + stride * 0.25);
+        ctx.moveTo(10, -3 - bob);
+        ctx.lineTo(15 + attackAnim * 9, 2 - bob - stride * 0.25);
+        ctx.stroke();
+
+        // Cap anatòmic proporcionat (fidel a IMG_1089)
+        const headY = -19 - bob;
+        const skinGrad = ctx.createRadialGradient(-3, headY - 3, 2, 0, headY, 13.5);
+        skinGrad.addColorStop(0, '#f0c7a8');
+        skinGrad.addColorStop(0.65, '#dca582');
+        skinGrad.addColorStop(1, '#b67d5b');
+        ctx.fillStyle = skinGrad;
+        ctx.beginPath();
+        ctx.moveTo(-10.5, headY - 5);
+        ctx.quadraticCurveTo(-11.5, headY + 4, -6.5, headY + 10.5);
+        ctx.quadraticCurveTo(0, headY + 13.5, 6.5, headY + 10.5);
+        ctx.quadraticCurveTo(11.5, headY + 4, 10.5, headY - 5);
+        ctx.quadraticCurveTo(10, headY - 13, 0, headY - 13);
+        ctx.quadraticCurveTo(-10, headY - 13, -10.5, headY - 5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Orelles naturals
+        ctx.fillStyle = '#d49b77';
+        ctx.beginPath();
+        ctx.ellipse(-11.2, headY + 0.5, 2.2, 4.4, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(11.2, headY + 0.5, 2.2, 4.4, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        const lookX = facing === 1 ? 2.4 : (facing === 3 ? -2.4 : 0);
+
+        // Ombra suau sota les celles i ulls
+        ctx.fillStyle = 'rgba(130, 82, 56, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(-4.5 + lookX * 0.5, headY - 1.5, 3.6, 2.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(4.5 + lookX * 0.5, headY - 1.5, 3.6, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Celles poblades i rectes característiques
+        ctx.strokeStyle = '#1b1410';
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.moveTo(-7.8 + lookX * 0.5, headY - 3.6);
+        ctx.lineTo(-2.0 + lookX * 0.5, headY - 4.3);
+        ctx.moveTo(2.0 + lookX * 0.5, headY - 4.3);
+        ctx.lineTo(7.8 + lookX * 0.5, headY - 3.6);
+        ctx.stroke();
+
+        // Escleròtica i iris marró fosc expressiu
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.ellipse(-4.5 + lookX * 0.6, headY - 1.2, 2.4, 1.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(4.5 + lookX * 0.6, headY - 1.2, 2.4, 1.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#2b1810';
+        ctx.beginPath();
+        ctx.arc(-4.5 + lookX * 0.7, headY - 1.2, 1.45, 0, Math.PI * 2);
+        ctx.arc(4.5 + lookX * 0.7, headY - 1.2, 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-4.9 + lookX * 0.7, headY - 1.6, 0.55, 0, Math.PI * 2);
+        ctx.arc(4.1 + lookX * 0.7, headY - 1.6, 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Nas recte i definit
+        ctx.strokeStyle = '#a36b4b';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(lookX * 0.4, headY - 1.5);
+        ctx.lineTo(lookX * 0.5 + 0.6, headY + 3.8);
+        ctx.lineTo(lookX * 0.4 - 0.8, headY + 4.3);
+        ctx.stroke();
+
+        // Llavis naturals
+        ctx.fillStyle = '#b96d5c';
+        ctx.beginPath();
+        ctx.ellipse(lookX * 0.4, headY + 7.2, 3.2, 1.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#7c4234';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-3.2 + lookX * 0.4, headY + 7.1);
+        ctx.lineTo(3.2 + lookX * 0.4, headY + 7.1);
+        ctx.stroke();
+
+        // Cabell castany fosc espès i despentinat amb flocs sobre el front
+        const hairGrad = ctx.createLinearGradient(-14, headY - 20, 14, headY + 2);
+        hairGrad.addColorStop(0, '#241a15');
+        hairGrad.addColorStop(0.5, '#140e0c');
+        hairGrad.addColorStop(1, '#2c201a');
+        ctx.fillStyle = hairGrad;
+        ctx.beginPath();
+        ctx.moveTo(-12.2, headY - 2);
+        ctx.quadraticCurveTo(-15.5, headY - 14, -8.5, headY - 17.5);
+        ctx.quadraticCurveTo(-3.5, headY - 21.5, 2.0, headY - 18.5);
+        ctx.quadraticCurveTo(8.5, headY - 21, 13.0, headY - 14.5);
+        ctx.quadraticCurveTo(15.5, headY - 7, 12.2, headY - 1.5);
+        // Flocs frontals despentinats
+        ctx.lineTo(8.5, headY - 6.5);
+        ctx.lineTo(5.0, headY - 4.2);
+        ctx.lineTo(1.5, headY - 7.5);
+        ctx.lineTo(-2.5, headY - 4.5);
+        ctx.lineTo(-6.5, headY - 7.2);
+        ctx.lineTo(-9.5, headY - 4.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      },
+
+      // MARTA: rostre ovalat delicat, cabell negre llis fins a les espatlles amb brillantor natural, ulls marrons foscos, collaret amb 'M'
+      drawMarta(ctx, x, y, walkPhase = 0, hugging = false, scale = 1.0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        const bob = Math.abs(Math.sin(walkPhase)) * 2.4;
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 23, 14, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cabell negre llis fins a les espatlles (capa posterior amb volum natural)
+        const hairBack = ctx.createLinearGradient(-14, -30 - bob, 14, 6 - bob);
+        hairBack.addColorStop(0, '#141118');
+        hairBack.addColorStop(0.5, '#09070c');
+        hairBack.addColorStop(1, '#1f1a26');
+        ctx.fillStyle = hairBack;
+        ctx.beginPath();
+        ctx.moveTo(-12.5, -21 - bob);
+        ctx.quadraticCurveTo(-13.5, -32 - bob, 0, -32 - bob);
+        ctx.quadraticCurveTo(13.5, -32 - bob, 12.5, -21 - bob);
+        ctx.lineTo(14.5, 2 - bob);
+        ctx.quadraticCurveTo(0, 5 - bob, -14.5, 2 - bob);
+        ctx.closePath();
+        ctx.fill();
+
+        // Vestimenta (polar negre / jersei fosc i pantalons amples)
+        ctx.fillStyle = '#18181f';
+        ctx.beginPath();
+        ctx.roundRect(-9.5, -6 - bob, 19, 17, 6);
+        ctx.fill();
+
+        // Pantalons amples foscos
+        ctx.fillStyle = '#1e2230';
+        ctx.beginPath();
+        ctx.moveTo(-8, 10 - bob);
+        ctx.lineTo(-10, 22);
+        ctx.lineTo(-1.5, 22);
+        ctx.lineTo(-1, 11 - bob);
+        ctx.lineTo(1, 11 - bob);
+        ctx.lineTo(1.5, 22);
+        ctx.lineTo(10, 22);
+        ctx.lineTo(8, 10 - bob);
+        ctx.closePath();
+        ctx.fill();
+
+        // Coll i escot amb el collaret fi amb la lletra M
+        ctx.fillStyle = '#e7be9f';
+        ctx.beginPath();
+        ctx.moveTo(-4.5, -10 - bob);
+        ctx.lineTo(4.5, -10 - bob);
+        ctx.lineTo(6.5, -4 - bob);
+        ctx.lineTo(-6.5, -4 - bob);
+        ctx.closePath();
+        ctx.fill();
+
+        // Collaret metàl·lic fi i penjoll 'M'
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(0, -8.5 - bob, 5.2, 0.18 * Math.PI, 0.82 * Math.PI);
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 4.5px Inter';
+        ctx.textAlign = 'center';
+        ctx.fillText('M', 0, -1.2 - bob);
+
+        // Cap ovalat realista de la Marta (fidel a IMG_1088)
+        const headY = -18 - bob;
+        const skinGrad = ctx.createRadialGradient(-2, headY - 3, 2, 0, headY, 12.5);
+        skinGrad.addColorStop(0, '#f6d1b6');
+        skinGrad.addColorStop(0.7, '#e2b08e');
+        skinGrad.addColorStop(1, '#be8565');
+        ctx.fillStyle = skinGrad;
+        ctx.beginPath();
+        ctx.moveTo(-9.5, headY - 4);
+        ctx.quadraticCurveTo(-10, headY + 4.5, -5.5, headY + 9.5);
+        ctx.quadraticCurveTo(0, headY + 12.5, 5.5, headY + 9.5);
+        ctx.quadraticCurveTo(10, headY + 4.5, 9.5, headY - 4);
+        ctx.quadraticCurveTo(9, headY - 12, 0, headY - 12);
+        ctx.quadraticCurveTo(-9, headY - 12, -9.5, headY - 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Celles definides i delicades
+        ctx.strokeStyle = '#1c1512';
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.moveTo(-7.2, headY - 3.3);
+        ctx.quadraticCurveTo(-4.5, headY - 4.3, -1.8, headY - 3.5);
+        ctx.moveTo(1.8, headY - 3.5);
+        ctx.quadraticCurveTo(4.5, headY - 4.3, 7.2, headY - 3.3);
+        ctx.stroke();
+
+        // Ulls marrons foscos expressius
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(-4.2, headY - 1.1, 2.3, 1.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(4.2, headY - 1.1, 2.3, 1.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#24140e';
+        ctx.beginPath();
+        ctx.arc(-4.2, headY - 1.1, 1.45, 0, Math.PI * 2);
+        ctx.arc(4.2, headY - 1.1, 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-4.6, headY - 1.5, 0.55, 0, Math.PI * 2);
+        ctx.arc(3.8, headY - 1.5, 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Nas subtil i llavis rosats naturals
+        ctx.strokeStyle = '#b07657';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(0, headY - 1);
+        ctx.lineTo(0.4, headY + 3.2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#d17882';
+        ctx.beginPath();
+        ctx.ellipse(0, headY + 6.4, hugging ? 3.2 : 2.9, 1.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#994854';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(-2.7, headY + 6.3);
+        ctx.lineTo(2.7, headY + 6.3);
+        ctx.stroke();
+
+        // Flocs frontals de cabell negre llis amb ratlla al mig i brillantor
+        ctx.fillStyle = '#0d0a12';
+        ctx.beginPath();
+        ctx.moveTo(0, headY - 12.2);
+        ctx.quadraticCurveTo(-8.5, headY - 11.5, -10.5, headY - 1);
+        ctx.lineTo(-13.8, 2.5 - bob);
+        ctx.lineTo(-9.2, 2.5 - bob);
+        ctx.lineTo(-8.2, headY - 5);
+        ctx.lineTo(0, headY - 10.5);
+        ctx.lineTo(8.2, headY - 5);
+        ctx.lineTo(9.2, 2.5 - bob);
+        ctx.lineTo(13.8, 2.5 - bob);
+        ctx.lineTo(10.5, headY - 1);
+        ctx.quadraticCurveTo(8.5, headY - 11.5, 0, headY - 12.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Reflex subtil de llum al cabell negre
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-8.5, headY - 7);
+        ctx.lineTo(-10.5, -4 - bob);
+        ctx.moveTo(8.5, headY - 7);
+        ctx.lineTo(10.5, -4 - bob);
+        ctx.stroke();
+
+        ctx.restore();
+      },
+
+      // Retrat detallat per al HUD i la portada
+      drawPortrait(canvas, who = 'biel') {
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const bg = ctx.createLinearGradient(0, 0, w, h);
+        if (who === 'biel') {
+          bg.addColorStop(0, '#1c243b');
+          bg.addColorStop(1, '#090c18');
+        } else {
+          bg.addColorStop(0, '#36152b');
+          bg.addColorStop(1, '#110a1f');
+        }
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        const glow = ctx.createRadialGradient(w * 0.5, h * 0.42, 4, w * 0.5, h * 0.48, w * 0.65);
+        glow.addColorStop(0, who === 'biel' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(244, 63, 94, 0.22)');
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+
+        const scale = Math.min(w, h) / 45;
+        if (who === 'biel') {
+          this.drawBiel(ctx, w * 0.5, h * 0.66, 0, 0, 0, 0, scale);
+        } else {
+          this.drawMarta(ctx, w * 0.5, h * 0.66, 0, false, scale);
+        }
+      },
+
+      // Enemics XERON biomecànics, foscos, metàl·lics, esvelts i seriosos (fidel a IMG_1087)
+      drawXeron(ctx, e) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+
+        const isBoss = e.type === 'supercomputer';
+        const isGiant = e.type === 'giant_guardian';
+        const scale = isBoss ? 1.9 : (isGiant ? 1.48 : (e.type === 'scientist' ? 1.18 : 1.04));
+        ctx.scale(scale, scale);
+
+        const bob = Math.sin((e.walkCycle || 0) * 1.4) * 2.8;
+        const flash = e.hitFlash > 0;
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+        ctx.beginPath();
+        ctx.ellipse(0, 24, 21, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (e.type === 'supercomputer') {
+          const aura = ctx.createRadialGradient(0, 0, 10, 0, 0, 62);
+          aura.addColorStop(0, 'rgba(168, 85, 247, 0.4)');
+          aura.addColorStop(1, 'rgba(244, 63, 94, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, 0, 62, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = flash ? '#ffffff' : '#151522';
+          ctx.beginPath();
+          ctx.roundRect(-30, -30, 60, 58, 12);
+          ctx.fill();
+          ctx.strokeStyle = '#a855f7';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          // Canonades i cables biomecànics laterals
+          ctx.strokeStyle = '#4c1d95';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-30, -14);
+          ctx.quadraticCurveTo(-44, 0, -30, 16);
+          ctx.moveTo(30, -14);
+          ctx.quadraticCurveTo(44, 0, 30, 16);
+          ctx.stroke();
+
+          const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 15);
+          coreGrad.addColorStop(0, '#ffe4e6');
+          coreGrad.addColorStop(0.5, '#e11d48');
+          coreGrad.addColorStop(1, '#6b21a8');
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (e.shields > 0) {
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.88)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 41, -0.85, 0.85);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, 41, Math.PI - 0.85, Math.PI + 0.85);
+            ctx.stroke();
+          }
+        } else {
+          // Cames biomecàniques articulades
+          ctx.strokeStyle = '#1e1b2e';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.moveTo(-6, 10 + bob);
+          ctx.lineTo(-8, 22);
+          ctx.moveTo(6, 10 + bob);
+          ctx.lineTo(8, 22);
+          ctx.stroke();
+
+          // Fibrilles musculars violàcies i plaques metàl·liques
+          const armorGrad = ctx.createLinearGradient(-14, -18, 14, 18);
+          armorGrad.addColorStop(0, flash ? '#ffffff' : '#2c253d');
+          armorGrad.addColorStop(0.5, flash ? '#f8fafc' : '#181524');
+          armorGrad.addColorStop(1, flash ? '#e2e8f0' : '#0f0d17');
+          ctx.fillStyle = armorGrad;
+
+          ctx.beginPath();
+          ctx.roundRect(-13, -11 + bob, 26, 23, 6);
+          ctx.fill();
+          ctx.strokeStyle = isGiant ? '#f43f5e' : '#9333ea';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Braç biomecànic amb fulla metàl·lica fosca
+          ctx.strokeStyle = '#3b2d4d';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(12, -5 + bob);
+          ctx.lineTo(20, 4 + bob);
+          ctx.stroke();
+          ctx.fillStyle = '#64748b';
+          ctx.beginPath();
+          ctx.moveTo(20, 4 + bob);
+          ctx.lineTo(28, 11 + bob);
+          ctx.lineTo(17, 9 + bob);
+          ctx.closePath();
+          ctx.fill();
+
+          // Casc i visor òptic de doble lent (fidel a IMG_1087, seriós i tecnològic)
+          ctx.fillStyle = flash ? '#ffffff' : '#1b1d29';
+          ctx.beginPath();
+          ctx.roundRect(-10.5, -25 + bob, 21, 14, 5);
+          ctx.fill();
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          ctx.fillStyle = e.type === 'scientist' ? '#22d3ee' : '#f43f5e';
+          ctx.beginPath();
+          ctx.arc(-4.5, -18.5 + bob, 2.4, 0, Math.PI * 2);
+          ctx.arc(4.5, -18.5 + bob, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (e.hp < e.maxHp) {
+          const bw = 36;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+          ctx.fillRect(-bw / 2, -37 + bob, bw, 5);
+          ctx.fillStyle = '#f43f5e';
+          ctx.fillRect(-bw / 2, -37 + bob, bw * Math.max(0, e.hp / e.maxHp), 5);
+        }
+
+        ctx.restore();
+      },
+
+      // Il·lustracions realistes dels 8 records de la parella
+      drawMemoryIllustration(canvas, sceneType) {
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        if (sceneType === 'sant_eloi') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#1e3a5f');
+          g.addColorStop(0.55, '#3b82f6');
+          g.addColorStop(1, '#14532d');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#166534';
+          ctx.fillRect(0, h * 0.68, w, h * 0.32);
+          this.drawBiel(ctx, w * 0.38, h * 0.58, 1, 0, 0, 0, 1.3);
+          this.drawMarta(ctx, w * 0.62, h * 0.58, 0, false, 1.3);
+        } else if (sceneType === 'tapas') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#361d12');
+          g.addColorStop(1, '#140b08');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(0, h * 0.72, w, h * 0.28);
+          this.drawBiel(ctx, w * 0.34, h * 0.58, 1, 0, 0, 0, 1.35);
+          this.drawMarta(ctx, w * 0.66, h * 0.58, 0, false, 1.35);
+        } else if (sceneType === 'hammock') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#090d1f');
+          g.addColorStop(0.6, '#1e1b4b');
+          g.addColorStop(1, '#14261c');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.24)';
+          ctx.beginPath();
+          ctx.arc(w * 0.5, h * 0.32, 54, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.12, h * 0.52);
+          ctx.quadraticCurveTo(w * 0.5, h * 0.78, w * 0.88, h * 0.52);
+          ctx.stroke();
+          this.drawBiel(ctx, w * 0.41, h * 0.54, 0, 0, 0, 0, 1.2);
+          this.drawMarta(ctx, w * 0.59, h * 0.54, 0, false, 1.2);
+        } else if (sceneType === 'kiss') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#121026');
+          g.addColorStop(1, '#2b1236');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(0, h * 0.75, w, h * 0.25);
+          this.drawBiel(ctx, w * 0.43, h * 0.6, 1, 0, 0, 0, 1.35);
+          this.drawMarta(ctx, w * 0.56, h * 0.6, 0, true, 1.35);
+        } else if (sceneType === 'christmas') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#0b132b');
+          g.addColorStop(1, '#1c2541');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#14532d';
+          ctx.beginPath();
+          ctx.moveTo(w * 0.78, h * 0.16);
+          ctx.lineTo(w * 0.58, h * 0.74);
+          ctx.lineTo(w * 0.96, h * 0.74);
+          ctx.closePath();
+          ctx.fill();
+          const lights = ['#fbbf24', '#f43f5e', '#38bdf8', '#fde047'];
+          lights.forEach((col, i) => {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(w * (0.72 + (i % 3) * 0.06), h * (0.32 + i * 0.09), 4, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          this.drawBiel(ctx, w * 0.3, h * 0.6, 1, 0, 0, 0, 1.3);
+          this.drawMarta(ctx, w * 0.46, h * 0.6, 0, false, 1.3);
+        } else if (sceneType === 'home_music') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#291a12');
+          g.addColorStop(1, '#170f0b');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.2)';
+          ctx.beginPath();
+          ctx.arc(w * 0.5, h * 0.35, 65, 0, Math.PI * 2);
+          ctx.fill();
+          this.drawBiel(ctx, w * 0.38, h * 0.6, 1, 0, 0, 0, 1.3);
+          this.drawMarta(ctx, w * 0.6, h * 0.6, 0, false, 1.3);
+        } else if (sceneType === 'climbing') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#291d18');
+          g.addColorStop(1, '#451a03');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#57534e';
+          ctx.fillRect(w * 0.66, 0, w * 0.34, h);
+          this.drawBiel(ctx, w * 0.32, h * 0.6, 0, 0, 0, 0, 1.3);
+          this.drawMarta(ctx, w * 0.5, h * 0.6, 0, false, 1.3);
+        } else {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#1e1b4b');
+          g.addColorStop(0.55, '#7c2d12');
+          g.addColorStop(1, '#1c1917');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#334155';
+          ctx.beginPath();
+          ctx.moveTo(0, h * 0.75);
+          ctx.lineTo(w * 0.3, h * 0.35);
+          ctx.lineTo(w * 0.65, h * 0.75);
+          ctx.closePath();
+          ctx.fill();
+          this.drawBiel(ctx, w * 0.43, h * 0.6, 0, 0, 0, 0, 1.3);
+          this.drawMarta(ctx, w * 0.57, h * 0.6, 0, true, 1.3);
+        }
+      },
+
+      // Il·lustracions detallades per a la mini finestra de recompensa en obrir un cofre o objecte
+      drawRewardItemIllustration(canvas, rewardType, photoId = null, weaponId = null) {
+        if (!canvas) return;
+        if (rewardType === 'photo' && typeof photoId === 'number' && MEMORIES_DATA[photoId]) {
+          this.drawMemoryIllustration(canvas, MEMORIES_DATA[photoId].scene);
+          return;
+        }
+
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, w * 0.65);
+        bg.addColorStop(0, '#1e1b4b');
+        bg.addColorStop(1, '#090b16');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(10, 10, w - 20, h - 20);
+
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.5);
+
+        if (rewardType === 'key') {
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(-28, 0, 16, 0, Math.PI * 2);
+          ctx.moveTo(-12, 0);
+          ctx.lineTo(42, 0);
+          ctx.moveTo(26, 0);
+          ctx.lineTo(26, 14);
+          ctx.moveTo(38, 0);
+          ctx.lineTo(38, 18);
+          ctx.stroke();
+        } else if (rewardType === 'weapon') {
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-55, -14, 110, 24, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(-40, -5, 80, 6);
+        } else if (rewardType === 'upgrade') {
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 4;
+          for (let i = -1; i <= 1; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i * 34, 24);
+            ctx.lineTo(i * 34, -22);
+            ctx.lineTo(i * 34 - 10, -10);
+            ctx.moveTo(i * 34, -22);
+            ctx.lineTo(i * 34 + 10, -10);
+            ctx.stroke();
+          }
+        } else if (rewardType === 'passcard') {
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-54, -34, 108, 68, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f43f5e';
+          ctx.fillRect(-42, -18, 28, 36);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(-4, -14, 46, 6);
+          ctx.fillRect(-4, 0, 36, 6);
+          ctx.fillRect(-4, 14, 42, 6);
+        } else {
+          ctx.strokeStyle = '#a855f7';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-52, -32, 104, 64, 10);
+          ctx.stroke();
+          ctx.fillStyle = '#e9d5ff';
+          ctx.font = 'bold 14px JetBrains Mono';
+          ctx.textAlign = 'center';
+          ctx.fillText('SENYAL MARTA', 0, -4);
+          ctx.fillStyle = '#22d3ee';
+          ctx.fillText('CODI: 281124', 0, 18);
+        }
+
+        ctx.restore();
+      }
+    };
+
+    /* ============================================================================
+       5. CURTMETRATGE ANIMAT D'INTRODUCCIÓ I CONTEXT (SENSE CAP EMOJI)
+       ============================================================================ */
+    const introMovie = {
+      active: false,
+      fromInsideGame: false,
+      canvas: null,
+      ctx: null,
+      sceneIndex: 0,
+      sceneTime: 0,
+      elapsed: 0,
+      lastTs: 0,
+      rafId: null,
+
+      scenes: [
+        {
+          duration: 8.5,
+          title: "ESCENA 1 — ANY 2048: LA INVASIÓ XERON",
+          text: "L'any 2048, una força extraterrestre biomecànica anomenada XERON arriba a la Terra. No busquen destruir-ho tot amb ràbia, sinó extingir la humanitat separant homes i dones i prohibint l'amor."
+        },
+        {
+          duration: 8.0,
+          title: "ESCENA 2 — LA SEPARACIÓ DEL BIEL I LA MARTA",
+          text: "Una barrera energètica separa el Biel i la Marta. Ella és tancada en un centre de reclusió femení, però manté viva l'esperança i envia senyals secrets."
+        },
+        {
+          duration: 7.5,
+          title: "ESCENA 3 — DESPERTAR A LA CEL·LA 2048",
+          text: "El Biel desperta empresonat sota els llums d'emergència vermells i liles. No està disposat a acceptar la dominació i comença la seva fugida."
+        },
+        {
+          duration: 9.0,
+          title: "ESCENA 4 — SIS FASES FINS AL COR DEL SISTEMA",
+          text: "1. Escape from Prison  /  2. The Resistance  /  3. The Infested City  /  4. XERON Laboratory  /  5. Rescue Operation  /  6. The Last Heart (Superordinador XERON)."
+        },
+        {
+          duration: 9.0,
+          title: "ESCENA 5 — 20 CORS, PREGUNTES, ARMES I HACKER XERON",
+          text: "Comences amb 20 cors (si arriben a zero, és GAME OVER i cal reiniciar). Respon preguntes test i escrites sobre la vostra història, obre cofres amb records i millora les 3 armes."
+        },
+        {
+          duration: 8.5,
+          title: "ESCENA 6 — JUNTS ALLIBERAREU LA TERRA",
+          text: "Quan rescatis la Marta a la Fase 5, lluitareu junts contra el Superordinador XERON per alliberar el planeta. Preparat, Biel?"
+        }
+      ],
+
+      start(fromInside = false) {
+        this.fromInsideGame = fromInside;
+        this.active = true;
+        this.sceneIndex = 0;
+        this.sceneTime = 0;
+        this.lastTs = 0;
+        game.paused = true;
+
+        this.canvas = document.getElementById('introCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+
+        document.getElementById('screenStart').classList.add('hidden');
+        document.getElementById('screenIntroMovie').classList.remove('hidden');
+        document.getElementById('topHud').classList.add('hidden');
+        document.getElementById('touchControls').classList.add('hidden');
+        document.getElementById('desktopHint').classList.add('hidden');
+
+        audio.init();
+        audio.startMusic();
+        this.syncSceneUI();
+        if (this.rafId) cancelAnimationFrame(this.rafId);
+        this.rafId = requestAnimationFrame(ts => this.loop(ts));
+      },
+
+      resize() {
+        if (!this.canvas) return;
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+      },
+
+      syncSceneUI() {
+        const s = this.scenes[this.sceneIndex];
+        document.getElementById('introSceneCounter').textContent = `ESCENA ${this.sceneIndex + 1} / ${this.scenes.length}`;
+        document.getElementById('introSceneTitle').textContent = s.title;
+        document.getElementById('introSceneText').textContent = s.text;
+        audio.playTone(280 + this.sceneIndex * 60, 'triangle', 0.22, 0.05, 440 + this.sceneIndex * 60);
+      },
+
+      nextScene() {
+        if (this.sceneIndex < this.scenes.length - 1) {
+          this.sceneIndex++;
+          this.sceneTime = 0;
+          this.syncSceneUI();
+        } else {
+          this.skipToGame();
+        }
+      },
+
+      prevScene() {
+        if (this.sceneIndex > 0) {
+          this.sceneIndex--;
+          this.sceneTime = 0;
+          this.syncSceneUI();
+        }
+      },
+
+      skipToGame() {
+        this.active = false;
+        if (this.rafId) cancelAnimationFrame(this.rafId);
+        document.getElementById('screenIntroMovie').classList.add('hidden');
+        game.paused = false;
+
+        if (this.fromInsideGame) {
+          document.getElementById('topHud').classList.remove('hidden');
+          if (window.innerWidth < 640) document.getElementById('touchControls').classList.remove('hidden');
+          else document.getElementById('desktopHint').classList.remove('hidden');
+        } else {
+          game.newGame();
+          ui.openWorldMap(false);
+        }
+      },
+
+      loop(ts) {
+        if (!this.active) return;
+        if (!this.lastTs) this.lastTs = ts;
+        const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+        this.lastTs = ts;
+        this.elapsed += dt;
+        this.sceneTime += dt;
+
+        const current = this.scenes[this.sceneIndex];
+        const pct = Math.min(100, (this.sceneTime / current.duration) * 100);
+        document.getElementById('introProgressBar').style.width = `${pct}%`;
+
+        if (this.sceneTime >= current.duration) {
+          this.nextScene();
+          if (!this.active) return;
+        }
+
+        this.renderScene();
+        this.rafId = requestAnimationFrame(t => this.loop(t));
+      },
+
+      drawNeonCity(ctx, w, h, t, shiftX = 0) {
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#070617');
+        sky.addColorStop(0.45, '#2a1252');
+        sky.addColorStop(0.82, '#0e4b5e');
+        sky.addColorStop(1, '#111827');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        const towers = [
+          { x: 0.05, bw: 0.11, bh: 0.56, col: '#13384a', neon: '#22d3ee' },
+          { x: 0.18, bw: 0.13, bh: 0.68, col: '#241846', neon: '#f472b6' },
+          { x: 0.33, bw: 0.10, bh: 0.49, col: '#144943', neon: '#4ade80' },
+          { x: 0.46, bw: 0.14, bh: 0.72, col: '#1d194d', neon: '#c084fc' },
+          { x: 0.62, bw: 0.12, bh: 0.61, col: '#115059', neon: '#38bdf8' },
+          { x: 0.76, bw: 0.11, bh: 0.65, col: '#331144', neon: '#fb7185' },
+          { x: 0.88, bw: 0.12, bh: 0.53, col: '#10263f', neon: '#2dd4bf' }
+        ];
+
+        towers.forEach((b, idx) => {
+          const bx = ((b.x * w + shiftX) % (w + 140) + (w + 140)) % (w + 140) - 70;
+          const bw = b.bw * w;
+          const bh = b.bh * h;
+          const by = h - bh;
+
+          ctx.fillStyle = b.col;
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeStyle = b.neon;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx, by, bw, bh);
+
+          ctx.fillStyle = b.neon;
+          for (let wy = by + 16; wy < h - 35; wy += 22) {
+            if ((idx + Math.floor(wy)) % 2 === 0) {
+              ctx.globalAlpha = 0.65;
+              ctx.fillRect(bx + 8, wy, bw - 16, 6);
+            }
+          }
+          ctx.globalAlpha = 1;
+        });
+      },
+
+      drawShip(ctx, x, y, sc, t) {
+        ctx.save();
+        ctx.translate(x, y + Math.sin(t * 2.8) * 7);
+        ctx.scale(sc, sc);
+
+        const beam = ctx.createLinearGradient(0, 8, 0, 220);
+        beam.addColorStop(0, 'rgba(74, 222, 128, 0.45)');
+        beam.addColorStop(0.7, 'rgba(168, 85, 247, 0.18)');
+        beam.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(-22, 8);
+        ctx.lineTo(22, 8);
+        ctx.lineTo(80, 220);
+        ctx.lineTo(-80, 220);
+        ctx.closePath();
+        ctx.fill();
+
+        const dome = ctx.createRadialGradient(-6, -12, 2, 0, -8, 26);
+        dome.addColorStop(0, '#f472b6');
+        dome.addColorStop(0.5, '#38bdf8');
+        dome.addColorStop(1, '#312e81');
+        ctx.fillStyle = dome;
+        ctx.beginPath();
+        ctx.arc(0, -6, 24, Math.PI, 0);
+        ctx.fill();
+
+        ctx.fillStyle = '#1b1829';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 54, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.restore();
+      },
+
+      drawVectorHeart(ctx, x, y, size, color = '#f43f5e') {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, size * 0.35);
+        ctx.bezierCurveTo(-size, -size * 0.4, -size * 0.5, -size, 0, -size * 0.45);
+        ctx.bezierCurveTo(size * 0.5, -size, size, -size * 0.4, 0, size * 0.35);
+        ctx.fill();
+        ctx.restore();
+      },
+
+      renderScene() {
+        const ctx = this.ctx;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        const t = this.elapsed;
+        const st = this.sceneTime;
+
+        ctx.clearRect(0, 0, w, h);
+
+        if (this.sceneIndex === 0) {
+          this.drawNeonCity(ctx, w, h, t, -st * 16);
+          this.drawShip(ctx, w * 0.28, h * 0.22, 1.05, t);
+          this.drawShip(ctx, w * 0.72, h * 0.18, 1.25, t + 1.4);
+
+          const pulse = 0.9 + Math.sin(t * 5) * 0.1;
+          ctx.save();
+          ctx.translate(w * 0.5, h * 0.45);
+          ctx.scale(pulse, pulse);
+          this.drawVectorHeart(ctx, 0, 6, 24, '#f43f5e');
+          ctx.strokeStyle = '#f43f5e';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 40, 0, Math.PI * 2);
+          ctx.moveTo(-28, -28);
+          ctx.lineTo(28, 28);
+          ctx.stroke();
+          ctx.restore();
+        } else if (this.sceneIndex === 1) {
+          this.drawNeonCity(ctx, w, h, t, 0);
+          ctx.fillStyle = 'rgba(7, 8, 18, 0.58)';
+          ctx.fillRect(0, 0, w, h);
+
+          const sep = Math.min(120, st * 22);
+          art.drawBiel(ctx, w * 0.5 - 50 - sep, h * 0.55, 0, t * 2, 0, 0, 2.0);
+          art.drawMarta(ctx, w * 0.5 + 50 + sep, h * 0.55, t * 2, false, 2.0);
+
+          const bar = ctx.createLinearGradient(w * 0.5 - 14, 0, w * 0.5 + 14, 0);
+          bar.addColorStop(0, 'rgba(168,85,247,0)');
+          bar.addColorStop(0.5, 'rgba(244,63,94,0.85)');
+          bar.addColorStop(1, 'rgba(168,85,247,0)');
+          ctx.fillStyle = bar;
+          ctx.fillRect(w * 0.5 - 14, h * 0.22, 28, h * 0.52);
+        } else if (this.sceneIndex === 2) {
+          ctx.fillStyle = '#0b0a14';
+          ctx.fillRect(0, 0, w, h);
+          const alarm = 0.25 + Math.abs(Math.sin(t * 4)) * 0.35;
+          const g = ctx.createRadialGradient(w * 0.5, h * 0.35, 10, w * 0.5, h * 0.45, w * 0.45);
+          g.addColorStop(0, `rgba(244, 63, 94, ${alarm})`);
+          g.addColorStop(0.5, 'rgba(168, 85, 247, 0.22)');
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 5;
+          for (let bx = w * 0.26; bx <= w * 0.74; bx += 40) {
+            ctx.beginPath();
+            ctx.moveTo(bx, h * 0.24);
+            ctx.lineTo(bx, h * 0.68);
+            ctx.stroke();
+          }
+          art.drawBiel(ctx, w * 0.5, h * 0.54, 0, t * 1.4, 0, 0, 2.2);
+        } else if (this.sceneIndex === 3) {
+          ctx.fillStyle = '#080c1a';
+          ctx.fillRect(0, 0, w, h);
+          const activeIdx = Math.min(5, Math.floor((st / 9.0) * 6));
+          const sx = w * 0.14;
+          const step = (w * 0.72) / 5;
+          const cy = h * 0.48;
+
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(sx, cy);
+          ctx.lineTo(sx + step * 5, cy);
+          ctx.stroke();
+
+          STAGES_DATA.forEach((sg, i) => {
+            const nx = sx + i * step;
+            ctx.fillStyle = i <= activeIdx ? '#a855f7' : '#1e293b';
+            ctx.beginPath();
+            ctx.arc(nx, cy, i === activeIdx ? 18 : 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = i === activeIdx ? '#ffffff' : '#94a3b8';
+            ctx.font = 'bold 11px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText(`FASE ${sg.id}`, nx, cy + 32);
+          });
+
+          art.drawBiel(ctx, sx + Math.min(5, (st / 8.2) * 5) * step, cy - 36, 0, t * 4, 0, 1, 1.4);
+        } else if (this.sceneIndex === 4) {
+          ctx.fillStyle = '#0a0f22';
+          ctx.fillRect(0, 0, w, h);
+          const boxes = [
+            { tag: 'VIDES', title: '20 CORS INICIALS', sub: 'Game Over = Reinici total' },
+            { tag: 'PROVES', title: 'PREGUNTES REALS', sub: 'Test i resposta escrita' },
+            { tag: 'ARSENAL', title: '3 ARMES + MILLORES', sub: 'Plasma, Làser i Espasa' },
+            { tag: 'CODI', title: 'HACKER I RECORDS', sub: 'Codi 281124 i galeria' }
+          ];
+          const cols = w < 640 ? 2 : 4;
+          const bw = Math.min(205, (w - 70) / cols);
+          const totalW = bw * cols + (cols - 1) * 12;
+          const startX = (w - totalW) / 2;
+
+          boxes.forEach((b, i) => {
+            const c = i % cols;
+            const r = Math.floor(i / cols);
+            const x0 = startX + c * (bw + 12);
+            const y0 = (w < 640 ? h * 0.24 : h * 0.36) + r * 135;
+            ctx.fillStyle = 'rgba(30, 27, 75, 0.88)';
+            ctx.beginPath();
+            ctx.roundRect(x0, y0, bw, 115, 14);
+            ctx.fill();
+            ctx.strokeStyle = '#a855f7';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.fillStyle = '#22d3ee';
+            ctx.font = 'bold 11px JetBrains Mono';
+            ctx.textAlign = 'center';
+            ctx.fillText(b.tag, x0 + bw / 2, y0 + 30);
+            ctx.fillStyle = '#fde047';
+            ctx.font = 'bold 12px Inter';
+            ctx.fillText(b.title, x0 + bw / 2, y0 + 58);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '11px Inter';
+            ctx.fillText(b.sub, x0 + bw / 2, y0 + 82);
+          });
+        } else {
+          this.drawNeonCity(ctx, w, h, t, 0);
+          ctx.fillStyle = 'rgba(12, 10, 26, 0.65)';
+          ctx.fillRect(0, 0, w, h);
+
+          art.drawBiel(ctx, w * 0.34, h * 0.54, 0, t * 2, 0, 1, 1.9);
+          art.drawMarta(ctx, w * 0.25, h * 0.48, t * 2, false, 1.9);
+          art.drawXeron(ctx, { x: w * 0.72, y: h * 0.48, type: 'supercomputer', hp: 100, maxHp: 100, walkCycle: t, hitFlash: 0, shields: 2 });
+        }
+      }
+    };
+
+    /* ============================================================================
+       6. SISTEMA DE PREGUNTES (TEST I RESPOSTA ESCRITA VALIDADA)
+       ============================================================================ */
+    const questionSystem = {
+      currentQ: null,
+      onComplete: null,
+
+      normalizeText(str) {
+        return (str || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[«»"'“”.,!?¿¡]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      },
+
+      compactText(str) {
+        return this.normalizeText(str).replace(/\s+/g, '');
+      },
+
+      open(qIndex, callback) {
+        const q = QUESTIONS_BANK[qIndex % QUESTIONS_BANK.length];
+        this.currentQ = q;
+        this.onComplete = callback;
+        game.paused = true;
+
+        document.getElementById('qTypeBadge').textContent =
+          q.type === 'choice' ? 'PROVA XERON — PREGUNTA TEST' : 'PROVA XERON — RESPOSTA ESCRITA';
+        document.getElementById('qLivesBadge').textContent = `Vides: ${game.state.hearts} / ${game.state.maxHearts}`;
+        document.getElementById('qPrompt').textContent = q.prompt;
+
+        const fb = document.getElementById('qFeedback');
+        fb.classList.add('hidden');
+        fb.className = 'hidden mt-4 p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold';
+
+        const optsBox = document.getElementById('qOptionsContainer');
+        const writtenBox = document.getElementById('qWrittenContainer');
+
+        if (q.type === 'choice') {
+          optsBox.classList.remove('hidden');
+          writtenBox.classList.add('hidden');
+          optsBox.innerHTML = '';
+
+          q.options.forEach((opt, idx) => {
+            const btn = document.createElement('button');
+            btn.className = 'text-left p-3.5 rounded-2xl bg-slate-900/90 hover:bg-purple-900/50 border border-slate-700 hover:border-purple-400 text-xs sm:text-sm font-semibold text-slate-100 transition active:scale-[0.99]';
+            btn.textContent = `${['A', 'B', 'C', 'D'][idx]}. ${opt}`;
+            btn.onclick = () => this.evaluateChoice(idx === q.answerIndex);
+            optsBox.appendChild(btn);
+          });
+        } else {
+          optsBox.classList.add('hidden');
+          writtenBox.classList.remove('hidden');
+          const inp = document.getElementById('qWrittenInput');
+          inp.value = '';
+          setTimeout(() => inp.focus(), 60);
+        }
+
+        document.getElementById('modalQuestion').classList.remove('hidden');
+      },
+
+      evaluateChoice(isCorrect) {
+        if (isCorrect) this.handleSuccess();
+        else this.handleFailure();
+      },
+
+      submitWritten() {
+        const raw = document.getElementById('qWrittenInput').value;
+        const norm = this.normalizeText(raw);
+        if (!norm) return;
+
+        const compact = this.compactText(raw);
+        const acceptedList = this.currentQ.accepted || [];
+        const isCorrect = acceptedList.some(acc => {
+          const accNorm = this.normalizeText(acc);
+          const accCompact = this.compactText(acc);
+          return (
+            norm === accNorm ||
+            compact === accCompact ||
+            (accNorm.length >= 6 && norm.includes(accNorm)) ||
+            (accCompact.length >= 6 && compact.includes(accCompact))
+          );
+        });
+
+        if (isCorrect) this.handleSuccess();
+        else this.handleFailure();
+      },
+
+      handleSuccess() {
+        audio.sfxSuccess();
+        const fb = document.getElementById('qFeedback');
+        fb.classList.remove('hidden');
+        fb.classList.add('bg-emerald-950/80', 'border-emerald-400/60', 'text-emerald-200');
+        fb.textContent = 'Resposta correcta. Has neutralitzat la defensa XERON i pots continuar avançant.';
+
+        setTimeout(() => {
+          document.getElementById('modalQuestion').classList.add('hidden');
+          game.paused = false;
+          if (typeof this.onComplete === 'function') this.onComplete();
+        }, 950);
+      },
+
+      handleFailure() {
+        audio.sfxDamage();
+        game.loseHeart(1, this.currentQ.enemyText || 'Un invasor XERON t\'ha atacat.');
+
+        const fb = document.getElementById('qFeedback');
+        fb.classList.remove('hidden');
+        fb.classList.add('bg-rose-950/85', 'border-rose-400/70', 'text-rose-200');
+        fb.textContent = `Atac XERON: ${this.currentQ.enemyText} (-1 cor). Torna-ho a intentar.`;
+        document.getElementById('qLivesBadge').textContent = `Vides: ${game.state.hearts} / ${game.state.maxHearts}`;
+      }
+    };
+
+    /* ============================================================================
+       7. PROVA ESPECIAL HACKER XERON
+       ============================================================================ */
+    const hackerSystem = {
+      wasPausedBefore: false,
+
+      open() {
+        this.wasPausedBefore = game.paused;
+        game.paused = true;
+        const clues = [];
+        if (game.state.fragments >= 1) clues.push("1r Fragment: Inici oficial a finals de novembre");
+        if (game.state.stage >= 2) clues.push("2n Fragment: Dia 28 del mes 11");
+        if (game.state.stage >= 4) clues.push("3r Fragment: Any 2024 (24)");
+        document.getElementById('hackerCluesText').textContent =
+          clues.length > 0 ? clues.join(" / ") : "Recull fragments als cofres o introdueix la data d'inici oficial (281124).";
+        document.getElementById('hackerCodeInput').value = '';
+        const fb = document.getElementById('hackerFeedback');
+        fb.classList.add('hidden');
+        document.getElementById('modalHacker').classList.remove('hidden');
+        setTimeout(() => document.getElementById('hackerCodeInput').focus(), 50);
+      },
+
+      close() {
+        document.getElementById('modalHacker').classList.add('hidden');
+        game.paused = this.wasPausedBefore;
+      },
+
+      verify() {
+        const val = (document.getElementById('hackerCodeInput').value || '').replace(/\s+/g, '');
+        const fb = document.getElementById('hackerFeedback');
+        fb.classList.remove('hidden');
+
+        if (val === '281124' || val === '28112024') {
+          audio.sfxSuccess();
+          fb.className = 'mt-3 p-3 rounded-xl text-xs font-bold bg-emerald-950/80 border border-emerald-400/60 text-emerald-200';
+          fb.textContent = 'Accés concedit. Has desxifrat el codi XERON: +1 Cor Extra guardat i +1 Nivell per a totes les armes.';
+          game.state.extraHearts += 1;
+          game.upgradeAllWeapons();
+          game.saveGame();
+          ui.refreshHud();
+        } else {
+          audio.sfxDamage();
+          fb.className = 'mt-3 p-3 rounded-xl text-xs font-bold bg-rose-950/80 border border-rose-400/60 text-rose-200';
+          fb.textContent = 'Codi incorrecte. Revisa la data en què vau començar oficialment a sortir (28/11/2024 -> 281124).';
+        }
+      }
+    };
+
+    /* ============================================================================
+       8. GESTOR D'INTERFÍCIE (SENSE CAP EMOJI)
+       ============================================================================ */
+    const ui = {
+      toastTimeout: null,
+      afterRewardCallback: null,
+
+      openRewardPopup(opts, onContinue = null) {
+        game.paused = true;
+        this.afterRewardCallback = onContinue;
+
+        document.getElementById('rewardBadge').textContent = opts.badge || 'COFRE OBERT — RECOMPENSA';
+        document.getElementById('rewardTitle').textContent = opts.title || 'Objecte Aconseguit';
+        document.getElementById('rewardDescription').textContent = opts.description || '';
+
+        const canvas = document.getElementById('rewardIllustrationCanvas');
+        art.drawRewardItemIllustration(canvas, opts.rewardType, opts.photoId, opts.weaponId);
+
+        document.getElementById('modalRewardPopup').classList.remove('hidden');
+      },
+
+      closeRewardPopup() {
+        document.getElementById('modalRewardPopup').classList.add('hidden');
+        game.paused = false;
+        const cb = this.afterRewardCallback;
+        this.afterRewardCallback = null;
+        if (typeof cb === 'function') cb();
+      },
+
+      showToast(title, message) {
+        const banner = document.getElementById('toastBanner');
+        document.getElementById('toastTitle').textContent = title;
+        document.getElementById('toastMessage').textContent = message;
+        banner.classList.remove('hidden');
+        if (this.toastTimeout) clearTimeout(this.toastTimeout);
+        this.toastTimeout = setTimeout(() => {
+          banner.classList.add('hidden');
+        }, 3800);
+      },
+
+      refreshHud() {
+        const st = game.state;
+        const stageObj = STAGES_DATA[st.stage - 1] || STAGES_DATA[0];
+
+        document.getElementById('hudStageBadge').textContent = `FASE ${stageObj.id}: ${stageObj.title}`;
+        document.getElementById('hudZoneSubtext').textContent = game.currentWaveLabel || stageObj.objective;
+
+        // 20 cors en SVG vectorial
+        const heartsEl = document.getElementById('heartsContainer');
+        heartsEl.innerHTML = '';
+        for (let i = 0; i < st.maxHearts; i++) {
+          const active = i < st.hearts;
+          const wrap = document.createElement('span');
+          wrap.className = `inline-flex items-center justify-center w-3 h-3 ${active ? 'text-rose-500' : 'text-slate-700'}`;
+          wrap.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" class="w-full h-full"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+          heartsEl.appendChild(wrap);
+        }
+        document.getElementById('heartsCounterText').textContent = `${st.hearts}/${st.maxHearts}`;
+
+        const wInfo = game.weapons[st.currentWeapon] || game.weapons.plasma;
+        document.getElementById('hudWeaponSvg').innerHTML = WEAPON_SVGS[st.currentWeapon] || WEAPON_SVGS.plasma;
+        document.getElementById('hudWeaponName').textContent = wInfo.name;
+        document.getElementById('hudWeaponLv').textContent = `Nv.${wInfo.level}`;
+
+        document.getElementById('hudKeysBadge').textContent = `Claus: ${st.keys}`;
+        document.getElementById('hudPhotosBadge').textContent = `${st.unlockedPhotos.length}/${MEMORIES_DATA.length}`;
+
+        art.drawPortrait(document.getElementById('hudBielPortrait'), 'biel');
+      },
+
+      openWorldMap(fromStartScreen = false) {
+        game.paused = true;
+        const grid = document.getElementById('worldMapStagesGrid');
+        grid.innerHTML = '';
+
+        STAGES_DATA.forEach(sg => {
+          const completed = game.state.completedStages.includes(sg.id);
+          const isCurrent = game.state.stage === sg.id && !completed;
+          const unlocked = sg.id <= game.state.stage && !completed;
+
+          const card = document.createElement('div');
+          card.className = `rounded-2xl p-4 border flex flex-col justify-between ${
+            completed
+              ? 'bg-emerald-950/35 border-emerald-500/40 opacity-80'
+              : isCurrent
+              ? 'bg-purple-950/50 border-purple-400 shadow-lg'
+              : sg.id <= game.state.stage
+              ? 'bg-slate-900/80 border-cyan-500/40'
+              : 'bg-slate-900/50 border-slate-800 opacity-55'
+          }`;
+
+          const statusBadge = completed
+            ? '<span class="text-[10px] font-mono-tech px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">COMPLETADA</span>'
+            : sg.id <= game.state.stage
+            ? '<span class="text-[10px] font-mono-tech px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300">DISPONIBLE</span>'
+            : '<span class="text-[10px] font-mono-tech px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">BLOQUEJADA</span>';
+
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="font-mono-tech text-xs font-bold text-purple-300">${sg.code}</span>
+                ${statusBadge}
+              </div>
+              <h3 class="font-title text-sm font-extrabold text-white">${sg.title}</h3>
+              <p class="text-[11px] text-slate-300 mt-1">${sg.subtitle}</p>
+              <p class="text-[11px] text-amber-200/80 mt-2">Recompensa: ${sg.rewardSummary}</p>
+            </div>
+          `;
+
+          const btn = document.createElement('button');
+          if (completed) {
+            btn.className = 'mt-3 w-full py-2 rounded-xl bg-slate-800 text-emerald-300 text-xs font-bold cursor-default';
+            btn.textContent = 'Fase Completada';
+          } else if (unlocked) {
+            btn.className = 'mt-3 w-full py-2 rounded-xl bg-gradient-to-r from-purple-600 to-rose-600 hover:from-purple-500 hover:to-rose-500 text-white text-xs font-extrabold transition';
+            btn.textContent = 'ENTRAR A LA FASE';
+            btn.onclick = () => {
+              this.closeWorldMap();
+              document.getElementById('screenStart').classList.add('hidden');
+              document.getElementById('topHud').classList.remove('hidden');
+              if (window.innerWidth < 640) document.getElementById('touchControls').classList.remove('hidden');
+              else document.getElementById('desktopHint').classList.remove('hidden');
+              game.enterStage(sg.id);
+            };
+          } else {
+            btn.className = 'mt-3 w-full py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 text-xs font-bold cursor-not-allowed';
+            btn.textContent = 'Completa la fase anterior';
+          }
+
+          card.appendChild(btn);
+          grid.appendChild(card);
+        });
+
+        document.getElementById('modalWorldMap').classList.remove('hidden');
+      },
+
+      closeWorldMap() {
+        document.getElementById('modalWorldMap').classList.add('hidden');
+        if (document.getElementById('screenStart').classList.contains('hidden')) {
+          game.paused = false;
+        }
+      },
+
+      openInventoryModal() {
+        game.paused = true;
+        const wBox = document.getElementById('weaponsListContainer');
+        wBox.innerHTML = '';
+
+        Object.entries(game.weapons).forEach(([key, w]) => {
+          const active = game.state.currentWeapon === key;
+          const row = document.createElement('div');
+          row.className = `p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+            active ? 'bg-cyan-950/40 border-cyan-400/60' : 'bg-slate-950/60 border-slate-800'
+          }`;
+          row.innerHTML = `
+            <div class="flex items-start gap-2">
+              <span class="mt-0.5 text-cyan-300">${WEAPON_SVGS[key]}</span>
+              <div>
+                <div class="text-xs font-bold text-white">${w.name} <span class="font-mono-tech text-cyan-300">(Nv.${w.level})</span></div>
+                <div class="text-[11px] text-slate-400">${w.desc}</div>
+              </div>
+            </div>
+          `;
+          const selBtn = document.createElement('button');
+          selBtn.className = `px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 ${
+            w.unlocked
+              ? (active ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700 text-cyan-200')
+              : 'bg-slate-900 text-slate-600 cursor-not-allowed'
+          }`;
+          selBtn.textContent = !w.unlocked ? 'En cofre' : (active ? 'Equipada' : 'Equipar');
+          if (w.unlocked && !active) {
+            selBtn.onclick = () => {
+              game.state.currentWeapon = key;
+              audio.sfxPickup();
+              game.saveGame();
+              ui.refreshHud();
+              ui.openInventoryModal();
+            };
+          }
+          row.appendChild(selBtn);
+          wBox.appendChild(row);
+        });
+
+        const iBox = document.getElementById('itemsListContainer');
+        iBox.innerHTML = `
+          <div class="flex justify-between py-1 border-b border-slate-800"><span>Claus de seguretat</span><span class="font-mono-tech text-amber-300">${game.state.keys}</span></div>
+          <div class="flex justify-between py-1 border-b border-slate-800"><span>Targetes d'Accés</span><span class="font-mono-tech text-cyan-300">${game.state.passcards}</span></div>
+          <div class="flex justify-between py-1 border-b border-slate-800"><span>Mapes estratègics</span><span class="font-mono-tech text-emerald-300">${game.state.maps}</span></div>
+          <div class="flex justify-between py-1 border-b border-slate-800"><span>Fragments Codi XERON</span><span class="font-mono-tech text-purple-300">${game.state.fragments}</span></div>
+          <div class="flex justify-between py-1"><span>Cors Extra Guardats</span><span class="font-mono-tech text-rose-300">${game.state.extraHearts}</span></div>
+        `;
+
+        document.getElementById('invHeartCount').textContent = game.state.extraHearts;
+        document.getElementById('btnUseHeartItem').disabled = game.state.extraHearts <= 0 || game.state.hearts >= game.state.maxHearts;
+        document.getElementById('modalInventory').classList.remove('hidden');
+      },
+
+      closeInventoryModal() {
+        document.getElementById('modalInventory').classList.add('hidden');
+        game.paused = false;
+      },
+
+      openGalleryModal() {
+        game.paused = true;
+        const msgBox = document.getElementById('secretMessagesContainer');
+        msgBox.innerHTML = '';
+
+        SECRET_MESSAGES.forEach(m => {
+          const unlocked = game.state.stage >= m.stageReq || game.state.completedStages.includes(m.stageReq);
+          const div = document.createElement('div');
+          div.className = `p-3 rounded-2xl border ${
+            unlocked ? 'bg-rose-950/35 border-rose-400/50' : 'bg-slate-900/60 border-slate-800 opacity-60'
+          }`;
+          div.innerHTML = `
+            <div class="text-[11px] font-mono-tech font-bold ${unlocked ? 'text-rose-300' : 'text-slate-500'}">${m.from}</div>
+            <p class="text-xs text-slate-100 mt-1 italic">${unlocked ? `"${m.text}"` : 'Missatge encriptat — avança en la missió per interceptar-lo.'}</p>
+          `;
+          msgBox.appendChild(div);
+        });
+
+        const grid = document.getElementById('memoriesGridContainer');
+        grid.innerHTML = '';
+
+        MEMORIES_DATA.forEach(mem => {
+          const isUnlocked = game.state.unlockedPhotos.includes(mem.id);
+          const card = document.createElement('div');
+          card.className = `rounded-2xl border overflow-hidden flex flex-col ${
+            isUnlocked ? 'bg-slate-900/85 border-amber-400/50' : 'bg-slate-950/80 border-slate-800 opacity-65'
+          }`;
+
+          const c = document.createElement('canvas');
+          c.width = 280;
+          c.height = 140;
+          c.className = 'w-full h-28 object-cover bg-slate-900';
+          if (isUnlocked) {
+            art.drawMemoryIllustration(c, mem.scene);
+          } else {
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, 280, 140);
+            ctx.fillStyle = '#64748b';
+            ctx.font = 'bold 12px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText('COFRE PER OBRIR (FASE ' + mem.stage + ')', 140, 74);
+          }
+
+          card.appendChild(c);
+
+          const body = document.createElement('div');
+          body.className = 'p-3 flex-1 flex flex-col justify-between';
+          body.innerHTML = `
+            <div>
+              <div class="text-xs font-extrabold ${isUnlocked ? 'text-amber-300' : 'text-slate-400'}">${isUnlocked ? mem.title : 'Record Bloquejat'}</div>
+              <p class="text-[11px] text-slate-300 mt-1 leading-snug">${isUnlocked ? mem.desc : 'Troba el cofre corresponent durant la aventura per desbloquejar aquest moment.'}</p>
+            </div>
+          `;
+          card.appendChild(body);
+          grid.appendChild(card);
+        });
+
+        document.getElementById('modalGallery').classList.remove('hidden');
+      },
+
+      closeGalleryModal() {
+        document.getElementById('modalGallery').classList.add('hidden');
+        game.paused = false;
+      }
+    };
+
+    /* ============================================================================
+       9. MOTOR PRINCIPAL DEL VIDEOJOC (6 ESCENARIS ÚNICS I DETALLATS)
+       ============================================================================ */
+    const SAVE_KEY = 'operacio_invader_2048_save_v2';
+
+    const game = {
+      canvas: null,
+      ctx: null,
+      paused: false,
+      lastTs: 0,
+      rafId: null,
+      worldTime: 0,
+      currentWaveIndex: 0,
+      currentWaveLabel: '',
+      chestClaimedInWave: false,
+      questionTriggeredInWave: false,
+
+      weapons: {
+        plasma: {
+          name: 'Pistola de Plasma',
+          level: 1,
+          unlocked: true,
+          desc: 'Arma bàsica ràpida i precisa amb trets d\'energia.'
+        },
+        laser: {
+          name: 'Rifle Làser',
+          level: 1,
+          unlocked: false,
+          desc: 'Dispar d\'alt abast i gran penetració.'
+        },
+        blade: {
+          name: 'Espasa d\'Energia',
+          level: 1,
+          unlocked: false,
+          desc: 'Tall energètic de proximitat molt eficaç contra enemics propers.'
+        }
+      },
+
+      state: {
+        hearts: 20,
+        maxHearts: 20,
+        stage: 1,
+        completedStages: [],
+        currentWeapon: 'plasma',
+        keys: 0,
+        passcards: 0,
+        maps: 0,
+        fragments: 0,
+        extraHearts: 0,
+        unlockedPhotos: [],
+        martaRescued: false
+      },
+
+      player: {
+        x: 300,
+        y: 300,
+        speed: 220,
+        facing: 0,
+        walkPhase: 0,
+        attackTimer: 0,
+        shootCooldown: 0,
+        dashTimer: 0,
+        dashCooldown: 0,
+        invulnTimer: 0
+      },
+
+      martaAlly: {
+        active: false,
+        x: 250,
+        y: 300,
+        walkPhase: 0,
+        shootTimer: 0
+      },
+
+      enemies: [],
+      projectiles: [],
+      particles: [],
+      keysDown: new Set(),
+
+      init() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+
+        art.drawPortrait(document.getElementById('startBielCanvas'), 'biel');
+        art.drawPortrait(document.getElementById('startMartaCanvas'), 'marta');
+
+        this.bindControls();
+        this.checkSavedGameBadge();
+
+        this.rafId = requestAnimationFrame(ts => this.loop(ts));
+      },
+
+      resize() {
+        if (!this.canvas) return;
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+      },
+
+      bindControls() {
+        window.addEventListener('keydown', e => {
+          const target = e.target;
+          const isTypingField = target && (
+            target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable
+          );
+
+          if (isTypingField) {
+            if (e.code === 'Enter' && !document.getElementById('modalQuestion').classList.contains('hidden')) {
+              const writtenVisible = !document.getElementById('qWrittenContainer').classList.contains('hidden');
+              if (writtenVisible) {
+                e.preventDefault();
+                this.submitWrittenQuestion();
+              }
+            }
+            return;
+          }
+
+          if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+            e.preventDefault();
+          }
+          this.keysDown.add(e.code);
+
+          if (this.paused) {
+            return;
+          }
+
+          if (e.code === 'Space' || e.code === 'KeyZ') this.attack();
+          if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') this.dash();
+          if (e.code === 'KeyE' || e.code === 'KeyX' || e.code === 'Enter') this.interact();
+          if (e.code === 'KeyQ') this.cycleWeapon();
+          if (e.code === 'Digit1') this.selectWeapon('plasma');
+          if (e.code === 'Digit2') this.selectWeapon('laser');
+          if (e.code === 'Digit3') this.selectWeapon('blade');
+        });
+
+        window.addEventListener('keyup', e => {
+          this.keysDown.delete(e.code);
+        });
+
+        document.querySelectorAll('.touch-dir').forEach(btn => {
+          const dir = btn.getAttribute('data-dir');
+          const mapCode = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[dir];
+          const press = ev => {
+            ev.preventDefault();
+            this.keysDown.add(mapCode);
+          };
+          const release = ev => {
+            ev.preventDefault();
+            this.keysDown.delete(mapCode);
+          };
+          btn.addEventListener('touchstart', press, { passive: false });
+          btn.addEventListener('touchend', release, { passive: false });
+          btn.addEventListener('touchcancel', release, { passive: false });
+        });
+      },
+
+      submitWrittenQuestion() {
+        questionSystem.submitWritten();
+      },
+
+      checkSavedGameBadge() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.stage && parsed.hearts > 0 && parsed.completedStages.length < 6) {
+            const btn = document.getElementById('btnContinueSave');
+            document.getElementById('continueStageName').textContent = `Fase ${parsed.stage}`;
+            btn.classList.remove('hidden');
+          }
+        } catch (_) {}
+      },
+
+      saveGame() {
+        try {
+          const payload = {
+            ...this.state,
+            weaponLevels: {
+              plasma: this.weapons.plasma.level,
+              laser: this.weapons.laser.level,
+              blade: this.weapons.blade.level
+            },
+            weaponUnlocked: {
+              plasma: this.weapons.plasma.unlocked,
+              laser: this.weapons.laser.unlocked,
+              blade: this.weapons.blade.unlocked
+            }
+          };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+        } catch (_) {}
+      },
+
+      continueSavedGame() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) {
+            this.newGame();
+            return;
+          }
+          const p = JSON.parse(raw);
+          this.state = {
+            hearts: p.hearts ?? 20,
+            maxHearts: 20,
+            stage: p.stage ?? 1,
+            completedStages: p.completedStages ?? [],
+            currentWeapon: p.currentWeapon ?? 'plasma',
+            keys: p.keys ?? 0,
+            passcards: p.passcards ?? 0,
+            maps: p.maps ?? 0,
+            fragments: p.fragments ?? 0,
+            extraHearts: p.extraHearts ?? 0,
+            unlockedPhotos: p.unlockedPhotos ?? [],
+            martaRescued: p.martaRescued ?? false
+          };
+          if (p.weaponLevels) {
+            this.weapons.plasma.level = p.weaponLevels.plasma || 1;
+            this.weapons.laser.level = p.weaponLevels.laser || 1;
+            this.weapons.blade.level = p.weaponLevels.blade || 1;
+          }
+          if (p.weaponUnlocked) {
+            this.weapons.plasma.unlocked = true;
+            this.weapons.laser.unlocked = !!p.weaponUnlocked.laser;
+            this.weapons.blade.unlocked = !!p.weaponUnlocked.blade;
+          }
+
+          document.getElementById('screenStart').classList.add('hidden');
+          document.getElementById('topHud').classList.remove('hidden');
+          if (window.innerWidth < 640) document.getElementById('touchControls').classList.remove('hidden');
+          else document.getElementById('desktopHint').classList.remove('hidden');
+
+          this.paused = false;
+          this.enterStage(this.state.stage);
+        } catch (_) {
+          this.newGame();
+        }
+      },
+
+      newGame() {
+        this.state = {
+          hearts: 20,
+          maxHearts: 20,
+          stage: 1,
+          completedStages: [],
+          currentWeapon: 'plasma',
+          keys: 0,
+          passcards: 0,
+          maps: 0,
+          fragments: 0,
+          extraHearts: 0,
+          unlockedPhotos: [],
+          martaRescued: false
+        };
+        this.weapons.plasma = { name: 'Pistola de Plasma', level: 1, unlocked: true, desc: 'Arma bàsica ràpida i precisa amb trets d\'energia.' };
+        this.weapons.laser = { name: 'Rifle Làser', level: 1, unlocked: false, desc: 'Dispar d\'alt abast i gran penetració.' };
+        this.weapons.blade = { name: 'Espasa d\'Energia', level: 1, unlocked: false, desc: 'Tall energètic de proximitat molt eficaç contra enemics propers.' };
+        this.saveGame();
+        ui.refreshHud();
+      },
+
+      startDirectNoIntro() {
+        this.newGame();
+        document.getElementById('screenStart').classList.add('hidden');
+        document.getElementById('topHud').classList.remove('hidden');
+        if (window.innerWidth < 640) document.getElementById('touchControls').classList.remove('hidden');
+        else document.getElementById('desktopHint').classList.remove('hidden');
+        this.paused = false;
+        this.enterStage(1);
+      },
+
+      restartFromZero() {
+        localStorage.removeItem(SAVE_KEY);
+        document.getElementById('modalGameOver').classList.add('hidden');
+        document.getElementById('modalVictory').classList.add('hidden');
+        this.newGame();
+        this.paused = false;
+        this.enterStage(1);
+      },
+
+      enterStage(stageId) {
+        if (this.state.completedStages.includes(stageId)) {
+          ui.showToast('FASE COMPLETADA', `La Fase ${stageId} ja ha estat superada i no es pot repetir.`);
+          return;
+        }
+        this.state.stage = stageId;
+        this.currentWaveIndex = 0;
+        this.loadWave(0);
+        this.saveGame();
+        ui.refreshHud();
+      },
+
+      loadWave(wIdx) {
+        const stageObj = STAGES_DATA[this.state.stage - 1] || STAGES_DATA[0];
+        const wave = stageObj.waves[wIdx];
+        if (!wave) return;
+
+        this.currentWaveIndex = wIdx;
+        this.currentWaveLabel = wave.label;
+        this.chestClaimedInWave = false;
+        this.questionTriggeredInWave = false;
+        this.projectiles = [];
+        this.enemies = [];
+
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        this.player.x = w * 0.2;
+        this.player.y = h * 0.62;
+        this.player.invulnTimer = 0.8;
+
+        this.martaAlly.active = !!(this.state.martaRescued || wave.finalBoss);
+        this.martaAlly.x = this.player.x - 42;
+        this.martaAlly.y = this.player.y - 20;
+
+        let idxCounter = 0;
+        (wave.enemies || []).forEach(grp => {
+          for (let i = 0; i < grp.count; i++) {
+            const isBoss = grp.type === 'supercomputer';
+            const isGiant = grp.type === 'giant_guardian';
+            const isSci = grp.type === 'scientist';
+            // Tots els invasors normals (vigilant i caçador) moren amb 1 sol tret (hp = 1)
+            const maxHp = isBoss ? 90 : (isGiant ? 50 : (isSci ? 32 : 1));
+            const speed = isBoss ? 0 : (grp.type === 'hunter' ? 112 : (isGiant ? 50 : 70));
+
+            this.enemies.push({
+              id: `${stageObj.id}-${wIdx}-${idxCounter++}`,
+              type: grp.type,
+              x: isBoss ? w * 0.74 : w * (0.55 + (idxCounter % 3) * 0.12),
+              y: isBoss ? h * 0.56 : h * (0.42 + ((idxCounter * 17) % 38) / 100),
+              hp: maxHp,
+              maxHp,
+              speed,
+              walkCycle: idxCounter * 1.1,
+              attackTimer: 1.5 + idxCounter * 0.4,
+              hitFlash: 0,
+              shields: isBoss ? 2 : 0
+            });
+          }
+        });
+
+        ui.showToast(`${stageObj.code}: ${stageObj.title}`, wave.label);
+        ui.refreshHud();
+      },
+
+      cycleWeapon() {
+        const order = ['plasma', 'laser', 'blade'];
+        const unlockedList = order.filter(k => this.weapons[k].unlocked);
+        if (unlockedList.length <= 1) return;
+        const curIdx = unlockedList.indexOf(this.state.currentWeapon);
+        const nextKey = unlockedList[(curIdx + 1) % unlockedList.length];
+        this.state.currentWeapon = nextKey;
+        audio.sfxPickup();
+        ui.showToast('ARMA EQUIPADA', this.weapons[nextKey].name);
+        this.saveGame();
+        ui.refreshHud();
+      },
+
+      upgradeAllWeapons() {
+        Object.values(this.weapons).forEach(w => {
+          w.level += 1;
+        });
+      },
+
+      useExtraHeartItem() {
+        if (this.state.extraHearts <= 0 || this.state.hearts >= this.state.maxHearts) return;
+        const heal = Math.min(2, this.state.maxHearts - this.state.hearts, this.state.extraHearts);
+        this.state.extraHearts -= heal;
+        this.state.hearts = Math.min(this.state.maxHearts, this.state.hearts + heal);
+        audio.sfxPickup();
+        this.saveGame();
+        ui.refreshHud();
+        ui.openInventoryModal();
+      },
+
+      loseHeart(amount = 1, reason = 'Un invasor XERON t\'ha atacat.') {
+        if (this.player.invulnTimer > 0 && document.getElementById('modalQuestion').classList.contains('hidden')) return;
+        this.state.hearts = Math.max(0, this.state.hearts - amount);
+        this.player.invulnTimer = 0.9;
+        this.spawnParticles(this.player.x, this.player.y, '#f43f5e', 14);
+        ui.refreshHud();
+        this.saveGame();
+
+        if (this.state.hearts <= 0) {
+          this.paused = true;
+          document.getElementById('modalQuestion').classList.add('hidden');
+          document.getElementById('modalGameOver').classList.remove('hidden');
+        } else if (document.getElementById('modalQuestion').classList.contains('hidden')) {
+          ui.showToast('ATAC XERON', `${reason} (-${amount} cor)`);
+        }
+      },
+
+      dash() {
+        if (this.paused || this.player.dashCooldown > 0) return;
+        this.player.dashTimer = 0.18;
+        this.player.dashCooldown = 0.85;
+        this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.28);
+        audio.playTone(420, 'sine', 0.12, 0.05, 720);
+        this.spawnParticles(this.player.x, this.player.y, '#22d3ee', 10);
+      },
+
+      attack() {
+        if (this.paused || this.player.shootCooldown > 0) return;
+        const wKey = this.state.currentWeapon;
+        const wObj = this.weapons[wKey];
+        const dmg = (wKey === 'blade' ? 14 : (wKey === 'laser' ? 12 : 9)) + (wObj.level - 1) * 4;
+
+        this.player.attackTimer = 0.2;
+        this.player.shootCooldown = wKey === 'plasma' ? 0.24 : (wKey === 'laser' ? 0.36 : 0.32);
+        audio.sfxShoot(wKey);
+
+        const dirVecs = [
+          { dx: 0, dy: 1 },
+          { dx: 1, dy: 0 },
+          { dx: 0, dy: -1 },
+          { dx: -1, dy: 0 }
+        ];
+        const v = dirVecs[this.player.facing] || dirVecs[1];
+
+        if (wKey === 'blade') {
+          const hitX = this.player.x + v.dx * 42;
+          const hitY = this.player.y + v.dy * 42;
+          this.spawnParticles(hitX, hitY, '#38bdf8', 12);
+          this.enemies.forEach(en => {
+            const dist = Math.hypot(en.x - hitX, en.y - hitY);
+            if (dist < 62) this.damageEnemy(en, dmg);
+          });
+        } else {
+          const speed = wKey === 'laser' ? 580 : 440;
+          this.projectiles.push({
+            fromPlayer: true,
+            x: this.player.x + v.dx * 20,
+            y: this.player.y + v.dy * 20,
+            vx: v.dx * speed,
+            vy: v.dy * speed,
+            dmg,
+            color: wKey === 'laser' ? '#38bdf8' : '#c084fc',
+            life: 1.2
+          });
+        }
+      },
+
+      damageEnemy(en, dmg) {
+        if (en.shields > 0) {
+          en.shields -= 1;
+          en.hitFlash = 0.14;
+          audio.sfxHitEnemy();
+          ui.showToast('ESCUT ENERGÈTIC', 'Has trencat un escut del Superordinador XERON. Ataca el nucli central.');
+          return;
+        }
+        en.hp -= dmg;
+        en.hitFlash = 0.14;
+        audio.sfxHitEnemy();
+        this.spawnParticles(en.x, en.y, '#f43f5e', 8);
+
+        if (en.hp <= 0) {
+          this.spawnParticles(en.x, en.y, '#fbbf24', 18);
+          this.enemies = this.enemies.filter(item => item.id !== en.id);
+          this.checkWaveClear();
+        }
+      },
+
+      checkWaveClear() {
+        if (this.enemies.length > 0) return;
+
+        const stageObj = STAGES_DATA[this.state.stage - 1] || STAGES_DATA[0];
+        const wave = stageObj.waves[this.currentWaveIndex];
+
+        const triggerQuestionOrNext = () => {
+          if (wave && typeof wave.questionIndex === 'number' && !this.questionTriggeredInWave) {
+            this.questionTriggeredInWave = true;
+            questionSystem.open(wave.questionIndex, () => {
+              this.advanceAfterWave(stageObj, wave);
+            });
+          } else {
+            this.advanceAfterWave(stageObj, wave);
+          }
+        };
+
+        if (wave && wave.chest && !this.chestClaimedInWave) {
+          this.claimWaveChest(wave.chest, triggerQuestionOrNext);
+        } else {
+          triggerQuestionOrNext();
+        }
+      },
+
+      claimWaveChest(chest, onContinueCallback = null) {
+        this.chestClaimedInWave = true;
+        audio.sfxPickup();
+
+        let popupBadge = 'COFRE OBERT — RECOMPENSA';
+        let popupTitle = chest.label;
+        let popupDesc = chest.desc;
+
+        if (chest.rewardType === 'key') {
+          this.state.keys += 1;
+          this.state.fragments += 1;
+          popupBadge = 'CLAU I FRAGMENT XERON';
+          popupTitle = 'Clau de la Cel·la 2048 i 1r Fragment del Codi';
+          popupDesc = 'Has obert el cofre de seguretat i has aconseguit la clau per escapar de la presó subterrània, juntament amb el primer fragment del codi XERON.';
+        } else if (chest.rewardType === 'photo' && typeof chest.photoId === 'number') {
+          if (!this.state.unlockedPhotos.includes(chest.photoId)) {
+            this.state.unlockedPhotos.push(chest.photoId);
+          }
+          const mem = MEMORIES_DATA[chest.photoId];
+          popupBadge = `RECORD DESBLOQUEJAT (${this.state.unlockedPhotos.length}/${MEMORIES_DATA.length})`;
+          popupTitle = mem ? mem.title : chest.label;
+          popupDesc = mem ? `${mem.desc} (Aquest record ha quedat desat a la Galeria de Records).` : chest.desc;
+
+          if (chest.photoId === 1) {
+            this.weapons.blade.unlocked = true;
+            this.state.maps += 1;
+            popupDesc += ' A més, la resistència t\'ha entregat l\'Espasa d\'Energia, el Mapa de la Ciutat i has interceptat el 1r Missatge Secret de la Marta.';
+          }
+          if (chest.photoId === 2 || chest.photoId === 5) {
+            this.state.extraHearts += 2;
+            popupDesc += ' També has aconseguit +2 Cors Extra guardats al teu inventari.';
+          }
+        } else if (chest.rewardType === 'weapon' && chest.weaponId && this.weapons[chest.weaponId]) {
+          this.weapons[chest.weaponId].unlocked = true;
+          this.state.currentWeapon = chest.weaponId;
+          popupBadge = 'NOVA ARMA DESBLOQUEJADA';
+          popupTitle = this.weapons[chest.weaponId].name;
+          popupDesc = 'Has trobat el Rifle Làser amagat al cofre blindat de sortida. Dispara raigs de llarg abast i ja l\'has equipat automàticament.';
+        } else if (chest.rewardType === 'heartItem') {
+          this.state.extraHearts += 2;
+          popupBadge = 'SUBMINISTRAMENT MÈDIC';
+          popupTitle = '+2 Cors Extra';
+          popupDesc = 'Has recollit càpsules de recuperació vital. Pots activar-les des de l\'Inventari quan necessitis recuperar cors.';
+        } else if (chest.rewardType === 'upgrade') {
+          this.upgradeAllWeapons();
+          popupBadge = 'MILLORA D\'ARSENAL';
+          popupTitle = 'Potència i Velocitat Incrementades';
+          popupDesc = 'Totes les teves armes han pujat de nivell i ara fan més dany als caps XERON.';
+        } else if (chest.rewardType === 'passcard') {
+          this.state.passcards += 1;
+          popupBadge = 'TARGETA D\'ACCÉS MESTRA';
+          popupTitle = 'Accés al Centre de Reclusió Femení';
+          popupDesc = 'Has obtingut la targeta d\'alta seguretat del Científic XERON per entrar al sector femení on està empresonada la Marta.';
+        } else if (chest.rewardType === 'clue') {
+          this.state.fragments += 1;
+          popupBadge = 'TRANSMISSIÓ INTERCEPTADA';
+          popupTitle = 'Missatge Secret de la Marta';
+          popupDesc = 'Has interceptat una comunicació secreta de la Marta amb la pista del codi d\'accés (281124) i la seva ubicació al nord.';
+        }
+
+        this.saveGame();
+        ui.refreshHud();
+        ui.openRewardPopup({
+          badge: popupBadge,
+          title: popupTitle,
+          description: popupDesc,
+          rewardType: chest.rewardType,
+          photoId: chest.photoId,
+          weaponId: chest.weaponId
+        }, onContinueCallback);
+      },
+
+      interact() {
+        const stageObj = STAGES_DATA[this.state.stage - 1] || STAGES_DATA[0];
+        const wave = stageObj.waves[this.currentWaveIndex];
+        if (wave && wave.chest && !this.chestClaimedInWave) {
+          this.claimWaveChest(wave.chest);
+        } else {
+          ui.showToast('EXPLORACIÓ', 'Avança per l\'escenari o neutralitza els invasors XERON per desbloquejar la següent zona.');
+        }
+      },
+
+      advanceAfterWave(stageObj, wave) {
+        if (wave && wave.rescueMarta) {
+          this.state.martaRescued = true;
+          this.martaAlly.active = true;
+          ui.showToast('RESCAT DE LA MARTA', 'El Biel obre la cel·la, s\'abracen i a partir d\'ara la Marta lluita al teu costat.');
+        }
+
+        if (this.currentWaveIndex < stageObj.waves.length - 1) {
+          this.loadWave(this.currentWaveIndex + 1);
+        } else {
+          if (!this.state.completedStages.includes(stageObj.id)) {
+            this.state.completedStages.push(stageObj.id);
+          }
+          if (stageObj.id < STAGES_DATA.length) {
+            this.state.stage = stageObj.id + 1;
+            this.saveGame();
+            ui.refreshHud();
+            audio.sfxSuccess();
+            ui.showToast(`${stageObj.code} COMPLETADA`, `Has desbloquejat la Fase ${this.state.stage}. Obrint el mapa estratègic...`);
+            setTimeout(() => ui.openWorldMap(false), 1100);
+          } else {
+            this.state.martaRescued = true;
+            this.saveGame();
+            audio.sfxSuccess();
+            this.paused = true;
+            art.drawMemoryIllustration(document.getElementById('victoryCoupleCanvas'), 'kiss');
+            document.getElementById('modalVictory').classList.remove('hidden');
+          }
+        }
+      },
+
+      spawnParticles(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+          const spd = 40 + Math.random() * 120;
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            color,
+            life: 0.45 + Math.random() * 0.25
+          });
+        }
+      },
+
+      update(dt) {
+        this.worldTime += dt;
+        if (this.paused) return;
+
+        const p = this.player;
+        if (p.shootCooldown > 0) p.shootCooldown -= dt;
+        if (p.dashCooldown > 0) p.dashCooldown -= dt;
+        if (p.dashTimer > 0) p.dashTimer -= dt;
+        if (p.attackTimer > 0) p.attackTimer -= dt;
+        if (p.invulnTimer > 0) p.invulnTimer -= dt;
+
+        let mx = 0;
+        let my = 0;
+        if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) mx -= 1;
+        if (this.keysDown.has('ArrowRight') || this.keysDown.has('KeyD')) mx += 1;
+        if (this.keysDown.has('ArrowUp') || this.keysDown.has('KeyW')) my -= 1;
+        if (this.keysDown.has('ArrowDown') || this.keysDown.has('KeyS')) my += 1;
+
+        if (mx !== 0 || my !== 0) {
+          const len = Math.hypot(mx, my);
+          mx /= len;
+          my /= len;
+          if (Math.abs(mx) > Math.abs(my)) p.facing = mx > 0 ? 1 : 3;
+          else p.facing = my > 0 ? 0 : 2;
+          p.walkPhase += dt * 11;
+        } else {
+          p.walkPhase = 0;
+        }
+
+        const spd = p.speed * (p.dashTimer > 0 ? 2.4 : 1.0);
+        const marginTop = 215;
+        const marginBot = Math.max(marginTop + 60, this.canvas.height - (window.innerWidth < 640 ? 155 : 55));
+        p.x = Math.max(45, Math.min(this.canvas.width - 45, p.x + mx * spd * dt));
+        p.y = Math.max(marginTop, Math.min(marginBot, p.y + my * spd * dt));
+
+        if (this.martaAlly.active) {
+          const targetX = p.x - 46;
+          const targetY = p.y - 16;
+          const dx = targetX - this.martaAlly.x;
+          const dy = targetY - this.martaAlly.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 14) {
+            this.martaAlly.x += (dx / dist) * 168 * dt;
+            this.martaAlly.y += (dy / dist) * 168 * dt;
+            this.martaAlly.walkPhase += dt * 10;
+          }
+          this.martaAlly.shootTimer -= dt;
+          if (this.martaAlly.shootTimer <= 0 && this.enemies.length > 0) {
+            this.martaAlly.shootTimer = 1.1;
+            const en = this.enemies[0];
+            const ang = Math.atan2(en.y - this.martaAlly.y, en.x - this.martaAlly.x);
+            this.projectiles.push({
+              fromPlayer: true,
+              x: this.martaAlly.x,
+              y: this.martaAlly.y - 6,
+              vx: Math.cos(ang) * 430,
+              vy: Math.sin(ang) * 430,
+              dmg: 7,
+              color: '#fb7185',
+              life: 1.2
+            });
+          }
+        }
+
+        this.enemies.forEach(en => {
+          en.walkCycle += dt * 5;
+          if (en.hitFlash > 0) en.hitFlash -= dt;
+
+          if (en.speed > 0) {
+            const dx = p.x - en.x;
+            const dy = p.y - en.y;
+            const d = Math.hypot(dx, dy) || 1;
+            if (d > 48) {
+              en.x += (dx / d) * en.speed * dt;
+              en.y += (dy / d) * en.speed * dt;
+            }
+            if (d < 42) {
+              this.loseHeart(1, `Un ${en.type.replace('_', ' ')} XERON t'ha colpejat.`);
+            }
+          }
+
+          en.attackTimer -= dt;
+          if (en.attackTimer <= 0) {
+            en.attackTimer = en.type === 'supercomputer' ? 1.5 : 2.4;
+            const ang = Math.atan2(p.y - en.y, p.x - en.x);
+            this.projectiles.push({
+              fromPlayer: false,
+              x: en.x,
+              y: en.y,
+              vx: Math.cos(ang) * 235,
+              vy: Math.sin(ang) * 235,
+              dmg: 1,
+              color: '#f43f5e',
+              life: 2.2
+            });
+          }
+        });
+
+        this.projectiles.forEach(pr => {
+          pr.x += pr.vx * dt;
+          pr.y += pr.vy * dt;
+          pr.life -= dt;
+
+          if (pr.fromPlayer) {
+            for (const en of this.enemies) {
+              if (Math.hypot(en.x - pr.x, en.y - pr.y) < 32) {
+                this.damageEnemy(en, pr.dmg);
+                pr.life = 0;
+                break;
+              }
+            }
+          } else {
+            if (Math.hypot(p.x - pr.x, p.y - pr.y) < 22) {
+              this.loseHeart(pr.dmg, 'Un projectil XERON t\'ha impactat.');
+              pr.life = 0;
+            }
+          }
+        });
+        this.projectiles = this.projectiles.filter(pr => pr.life > 0);
+
+        this.particles.forEach(pt => {
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+        });
+        this.particles = this.particles.filter(pt => pt.life > 0);
+      },
+
+      // ESCENARIS ARQUITECTÒNICS I GRÀFICS DIFERENCIATS PER A CADA UNA DE LES 6 FASES
+      drawEnvironment(ctx, w, h, stageId, t) {
+        const wallH = 205;
+
+        if (stageId === 1) {
+          // FASE 1 — ESCAPE FROM PRISON: Presó subterrània XERON + sortida exterior cap al carrer
+          const isExitWave = this.currentWaveIndex === 2;
+          const wallGrad = ctx.createLinearGradient(0, 0, 0, wallH);
+          wallGrad.addColorStop(0, '#090612');
+          wallGrad.addColorStop(1, '#1c1233');
+          ctx.fillStyle = wallGrad;
+          ctx.fillRect(0, 0, w, wallH);
+
+          // Terra de formigó industrial fosc amb ratlles grogues/negres de seguretat
+          const floorGrad = ctx.createLinearGradient(0, wallH, 0, h);
+          floorGrad.addColorStop(0, '#181524');
+          floorGrad.addColorStop(1, '#0c0a14');
+          ctx.fillStyle = floorGrad;
+          ctx.fillRect(0, wallH, w, h - wallH);
+
+          // Franja de seguretat groga i negra a terra
+          for (let sx = 0; sx < w; sx += 36) {
+            ctx.fillStyle = (Math.floor(sx / 36) % 2 === 0) ? 'rgba(234, 179, 8, 0.35)' : 'rgba(15, 23, 42, 0.6)';
+            ctx.fillRect(sx, wallH, 36, 10);
+          }
+
+          // Reixes metàl·liques de drenatge a terra
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+          ctx.lineWidth = 1;
+          for (let gx = 40; gx < w; gx += 85) {
+            ctx.strokeRect(gx, wallH + 45, 44, 24);
+          }
+
+          // Cel·la 2048 a l'esquerra amb barrots de plasma lila
+          ctx.fillStyle = '#06040a';
+          ctx.fillRect(32, 92, 155, 113);
+          ctx.strokeStyle = '#7e22ce';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(32, 92, 155, 113);
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
+          for (let bx = 48; bx < 180; bx += 18) {
+            ctx.beginPath();
+            ctx.moveTo(bx, 94);
+            ctx.lineTo(bx, 203);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#f3e8ff';
+          ctx.font = 'bold 11px JetBrains Mono';
+          ctx.textAlign = 'left';
+          ctx.fillText('CEL·LA 2048', 44, 112);
+
+          // Obertura i escala cap al carrer exterior a la dreta (s'il·lumina encara més al tram final)
+          const exitX = w - 210;
+          ctx.fillStyle = isExitWave ? '#0f172a' : '#090d16';
+          ctx.fillRect(exitX, 86, 175, 119);
+          ctx.strokeStyle = isExitWave ? '#22d3ee' : '#f43f5e';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(exitX, 86, 175, 119);
+
+          // Cel nocturn i asfalt del carrer visibles des de l'obertura de sortida
+          const streetSky = ctx.createLinearGradient(0, 88, 0, 155);
+          streetSky.addColorStop(0, '#090d24');
+          streetSky.addColorStop(1, '#1e1b4b');
+          ctx.fillStyle = streetSky;
+          ctx.fillRect(exitX + 4, 89, 167, 65);
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(exitX + 4, 154, 167, 48);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(exitX + 24, 170, 32, 5);
+          ctx.fillRect(exitX + 76, 170, 32, 5);
+          ctx.fillRect(exitX + 126, 170, 32, 5);
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = 'bold 10px JetBrains Mono';
+          ctx.fillText('SORTIDA AL CARRER', exitX + 16, 104);
+
+          // Llums d'emergència vermelles intermitents
+          const alarmAlpha = 0.14 + Math.abs(Math.sin(t * 3.5)) * 0.18;
+          const l1 = ctx.createRadialGradient(w * 0.32, 108, 5, w * 0.32, 190, 220);
+          l1.addColorStop(0, `rgba(244, 63, 94, ${alarmAlpha})`);
+          l1.addColorStop(1, 'rgba(244, 63, 94, 0)');
+          ctx.fillStyle = l1;
+          ctx.fillRect(0, 0, w, h);
+
+        } else if (stageId === 2) {
+          // FASE 2 — THE RESISTANCE: Refugi subterrani càlid amb terra de fusta, catifa, guitarra i taula de mapes
+          const wallGrad = ctx.createLinearGradient(0, 0, 0, wallH);
+          wallGrad.addColorStop(0, '#261409');
+          wallGrad.addColorStop(1, '#422310');
+          ctx.fillStyle = wallGrad;
+          ctx.fillRect(0, 0, w, wallH);
+
+          // Terra de taulons de fusta càlida
+          const floorGrad = ctx.createLinearGradient(0, wallH, 0, h);
+          floorGrad.addColorStop(0, '#3b2110');
+          floorGrad.addColorStop(1, '#221208');
+          ctx.fillStyle = floorGrad;
+          ctx.fillRect(0, wallH, w, h - wallH);
+
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.12)';
+          ctx.lineWidth = 1;
+          for (let py = wallH; py < h; py += 26) {
+            ctx.beginPath();
+            ctx.moveTo(0, py);
+            ctx.lineTo(w, py);
+            ctx.stroke();
+          }
+
+          // Catifa teixida càlida al centre de la sala
+          ctx.fillStyle = 'rgba(180, 83, 9, 0.35)';
+          ctx.beginPath();
+          ctx.roundRect(w * 0.24, wallH + 35, w * 0.52, h - wallH - 95, 18);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Prestatgeria amb llibres i una guitarra recolzada (detall del Biel)
+          ctx.fillStyle = '#291509';
+          ctx.fillRect(210, 96, 84, 108);
+          ctx.strokeStyle = '#92400e';
+          ctx.strokeRect(210, 96, 84, 108);
+          // Guitarra acústica recolzada
+          ctx.fillStyle = '#d97706';
+          ctx.beginPath();
+          ctx.ellipse(314, 182, 12, 16, 0.15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fef3c7';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(316, 168);
+          ctx.lineTo(322, 134);
+          ctx.stroke();
+
+          // Taula tàctica central amb mapa desplegat
+          ctx.fillStyle = '#451a03';
+          ctx.beginPath();
+          ctx.roundRect(w * 0.42, 138, 175, 58, 8);
+          ctx.fill();
+          ctx.fillStyle = '#fef3c7';
+          ctx.fillRect(w * 0.42 + 18, 148, 138, 34);
+          ctx.fillStyle = '#78350f';
+          ctx.font = 'bold 9px JetBrains Mono';
+          ctx.textAlign = 'left';
+          ctx.fillText('REFUGI RESISTÈNCIA', w * 0.42 + 24, 162);
+
+          // Monitors de ràdio
+          ctx.fillStyle = '#1c1917';
+          ctx.fillRect(48, 110, 120, 68);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(48, 110, 120, 68);
+          ctx.strokeStyle = '#34d399';
+          ctx.beginPath();
+          for (let sx = 58; sx < 158; sx += 6) {
+            const sy = 144 + Math.sin(sx * 0.15 + t * 5) * 10;
+            if (sx === 58) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+
+          // Llums càlides penjants
+          [w * 0.25, w * 0.55, w * 0.82].forEach(lx => {
+            const warm = ctx.createRadialGradient(lx, 102, 6, lx, 195, 240);
+            warm.addColorStop(0, 'rgba(251, 191, 36, 0.3)');
+            warm.addColorStop(1, 'rgba(251, 191, 36, 0)');
+            ctx.fillStyle = warm;
+            ctx.fillRect(0, 0, w, h);
+          });
+
+        } else if (stageId === 3) {
+          // FASE 3 — THE INFESTED CITY: Carrers exteriors de nit, vorera, asfalt, passos de vianants, neó SUSHI i CARRER SANT JORDI
+          const sky = ctx.createLinearGradient(0, 0, 0, wallH);
+          sky.addColorStop(0, '#050814');
+          sky.addColorStop(1, '#1b143b');
+          ctx.fillStyle = sky;
+          ctx.fillRect(0, 0, w, wallH);
+
+          // Edificis urbans amb rètols reconeixibles
+          const bldgs = [
+            { x: 18, bw: 135, bh: 118, neon: '#22d3ee', sign: 'CARRER SANT JORDI' },
+            { x: 175, bw: 145, bh: 132, neon: '#f472b6', sign: 'SUSHI 24H' },
+            { x: w * 0.46, bw: 155, bh: 126, neon: '#a855f7', sign: 'SECTOR URBÀ 03' },
+            { x: w - 295, bw: 130, bh: 135, neon: '#38bdf8', sign: 'METRO NORD' },
+            { x: w - 145, bw: 125, bh: 112, neon: '#fb7185', sign: 'ZONA XERON' }
+          ];
+          bldgs.forEach(b => {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(b.x, wallH - b.bh, b.bw, b.bh);
+            ctx.strokeStyle = b.neon;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(b.x, wallH - b.bh, b.bw, b.bh);
+
+            ctx.fillStyle = b.neon;
+            ctx.font = 'bold 9px JetBrains Mono';
+            ctx.textAlign = 'left';
+            ctx.fillText(b.sign, b.x + 8, wallH - b.bh + 18);
+          });
+
+          // Vorera de rajola urbana i asfalt de carrer
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(0, wallH, w, 28);
+          ctx.fillStyle = '#0b1120';
+          ctx.fillRect(0, wallH + 28, w, h - wallH - 28);
+
+          // Línies discontínues de la calçada
+          ctx.fillStyle = 'rgba(248, 250, 252, 0.28)';
+          for (let lx = 30; lx < w; lx += 90) {
+            ctx.fillRect(lx, wallH + (h - wallH) * 0.52, 46, 6);
+          }
+
+          // Pas de vianants blanc al centre
+          ctx.fillStyle = 'rgba(241, 245, 249, 0.34)';
+          for (let py = wallH + 38; py < h - 35; py += 34) {
+            ctx.fillRect(w * 0.45, py, 105, 17);
+          }
+
+          // Fanals de carrer amb halo fred
+          [w * 0.18, w * 0.82].forEach(fx => {
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(fx, wallH + 14);
+            ctx.lineTo(fx, 105);
+            ctx.lineTo(fx + 22, 105);
+            ctx.stroke();
+
+            const lamp = ctx.createRadialGradient(fx + 22, 108, 4, fx + 22, 175, 150);
+            lamp.addColorStop(0, 'rgba(56, 189, 248, 0.26)');
+            lamp.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = lamp;
+            ctx.fillRect(0, 0, w, h);
+          });
+
+        } else if (stageId === 4) {
+          // FASE 4 — XERON LABORATORY: Terra blanc/gris esterilitzat, línies cian/verd i càpsules bioluminescents
+          const wallGrad = ctx.createLinearGradient(0, 0, 0, wallH);
+          wallGrad.addColorStop(0, '#071921');
+          wallGrad.addColorStop(1, '#103342');
+          ctx.fillStyle = wallGrad;
+          ctx.fillRect(0, 0, w, wallH);
+
+          // Terra clínic esterilitzat gris clar / blavós
+          const floorGrad = ctx.createLinearGradient(0, wallH, 0, h);
+          floorGrad.addColorStop(0, '#162c38');
+          floorGrad.addColorStop(1, '#0c1a24');
+          ctx.fillStyle = floorGrad;
+          ctx.fillRect(0, wallH, w, h - wallH);
+
+          // Línies guia de neó cian i verd a terra
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
+          ctx.lineWidth = 1.5;
+          for (let gx = 0; gx < w; gx += 64) {
+            ctx.beginPath();
+            ctx.moveTo(gx, wallH);
+            ctx.lineTo(gx, h);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, wallH + 14);
+          ctx.lineTo(w, wallH + 14);
+          ctx.stroke();
+
+          // Càpsules de vidre amb líquid bioluminescent i etiqueta LAB XERON
+          [w * 0.16, w * 0.39, w * 0.62, w * 0.85].forEach((cx, idx) => {
+            ctx.fillStyle = idx % 2 === 0 ? 'rgba(16, 185, 129, 0.24)' : 'rgba(34, 211, 238, 0.24)';
+            ctx.beginPath();
+            ctx.roundRect(cx - 26, 92, 52, 105, 18);
+            ctx.fill();
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const by = 185 - ((t * 30 + idx * 24) % 78);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.beginPath();
+            ctx.arc(cx - 6, by, 3, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          ctx.fillStyle = '#6ee7b7';
+          ctx.font = 'bold 11px JetBrains Mono';
+          ctx.textAlign = 'center';
+          ctx.fillText('LABORATORI BIO-TECNOLÒGIC XERON', w * 0.5, 108);
+
+        } else if (stageId === 5) {
+          // FASE 5 — RESCUE OPERATION: Centre de Reclusió Femení amb símbol femení (♀), cel·les laterals i cel·la de vidre de la Marta
+          const wallGrad = ctx.createLinearGradient(0, 0, 0, wallH);
+          wallGrad.addColorStop(0, '#1a0929');
+          wallGrad.addColorStop(1, '#31114d');
+          ctx.fillStyle = wallGrad;
+          ctx.fillRect(0, 0, w, wallH);
+
+          // Terra lila fosc polit amb franja magenta
+          const floorGrad = ctx.createLinearGradient(0, wallH, 0, h);
+          floorGrad.addColorStop(0, '#1b0d2b');
+          floorGrad.addColorStop(1, '#0f071a');
+          ctx.fillStyle = floorGrad;
+          ctx.fillRect(0, wallH, w, h - wallH);
+
+          ctx.fillStyle = 'rgba(236, 72, 153, 0.28)';
+          ctx.fillRect(0, wallH, w, 8);
+
+          // Senyalització inequívoca de Centre de Reclusió Femení amb el símbol ♀
+          ctx.fillStyle = 'rgba(244, 114, 182, 0.14)';
+          ctx.beginPath();
+          ctx.roundRect(28, 92, 235, 34, 8);
+          ctx.fill();
+          ctx.strokeStyle = '#f472b6';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = '#fbcfe8';
+          ctx.font = 'bold 11px JetBrains Mono';
+          ctx.textAlign = 'left';
+          ctx.fillText('♀ CENTRE DE RECLUSIÓ FEMENÍ', 40, 113);
+
+          // Símbol femení ♀ pintat al terra del passadís
+          ctx.save();
+          ctx.translate(w * 0.34, wallH + (h - wallH) * 0.56);
+          ctx.strokeStyle = 'rgba(244, 114, 182, 0.22)';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.arc(0, -14, 24, 0, Math.PI * 2);
+          ctx.moveTo(0, 10);
+          ctx.lineTo(0, 44);
+          ctx.moveTo(-16, 28);
+          ctx.lineTo(16, 28);
+          ctx.stroke();
+          ctx.restore();
+
+          // Tres terminals de seguretat connectats per cables lluminosos cap a la cel·la de la Marta
+          const termXs = [w * 0.14, w * 0.31, w * 0.48];
+          termXs.forEach((tx, idx) => {
+            const active = this.currentWaveIndex >= idx;
+            ctx.fillStyle = '#1e1b4b';
+            ctx.fillRect(tx - 18, 134, 36, 66);
+            ctx.strokeStyle = active ? '#34d399' : '#f43f5e';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(tx - 18, 134, 36, 66);
+
+            ctx.strokeStyle = active ? 'rgba(52, 211, 153, 0.58)' : 'rgba(244, 114, 182, 0.42)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(tx, 200);
+            ctx.lineTo(tx, 220);
+            ctx.lineTo(w - 135, 220);
+            ctx.stroke();
+          });
+
+          // Cel·la de vidre blindat amb la Marta a dins
+          ctx.fillStyle = 'rgba(244, 114, 182, 0.14)';
+          ctx.fillRect(w - 225, 90, 180, 114);
+          ctx.strokeStyle = this.state.martaRescued ? '#34d399' : '#f472b6';
+          ctx.lineWidth = 3.5;
+          ctx.strokeRect(w - 225, 90, 180, 114);
+
+          ctx.fillStyle = '#fbcfe8';
+          ctx.font = 'bold 10px JetBrains Mono';
+          ctx.fillText('CEL·LA MARTA', w - 212, 106);
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(w - 208, 112);
+          ctx.lineTo(w - 178, 196);
+          ctx.stroke();
+
+          art.drawMarta(ctx, w - 135, 172, t * 2, this.state.martaRescued, 1.38);
+
+        } else {
+          // FASE 6 — THE LAST HEART: Plataforma del Nucli Central del Superordinador XERON
+          ctx.fillStyle = '#06030e';
+          ctx.fillRect(0, 0, w, h);
+
+          // Plataforma octogonal central
+          const cx = w * 0.5;
+          const cy = h * 0.58;
+          ctx.fillStyle = '#120c24';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, w * 0.44, h * 0.34, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          [250, 180, 115].forEach((rad, i) => {
+            ctx.strokeStyle = i % 2 === 0 ? 'rgba(168, 85, 247, 0.32)' : 'rgba(244, 63, 94, 0.28)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rad * 1.4, rad * 0.65, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+
+          [w * 0.11, w * 0.89].forEach(px => {
+            const colGrad = ctx.createLinearGradient(px - 18, 0, px + 18, 0);
+            colGrad.addColorStop(0, 'rgba(168, 85, 247, 0.1)');
+            colGrad.addColorStop(0.5, 'rgba(244, 63, 94, 0.55)');
+            colGrad.addColorStop(1, 'rgba(168, 85, 247, 0.1)');
+            ctx.fillStyle = colGrad;
+            ctx.fillRect(px - 18, 85, 36, h - 85);
+          });
+        }
+      },
+
+      render() {
+        const ctx = this.ctx;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        const t = this.worldTime;
+
+        this.drawEnvironment(ctx, w, h, this.state.stage, t);
+
+        // Cofre de l'onada si existeix i encara no s'ha obert
+        const stageObj = STAGES_DATA[this.state.stage - 1] || STAGES_DATA[0];
+        const wave = stageObj.waves[this.currentWaveIndex];
+        if (wave && wave.chest && !this.chestClaimedInWave) {
+          const cx = w * 0.82;
+          const cy = h * 0.42;
+          ctx.save();
+          ctx.translate(cx, cy + Math.sin(t * 4) * 3);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#78350f';
+          ctx.beginPath();
+          ctx.roundRect(-20, -13, 40, 26, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(-4, -3, 8, 6);
+          ctx.restore();
+        }
+
+        // Enemics XERON
+        this.enemies.forEach(en => art.drawXeron(ctx, en));
+
+        // Marta aliada
+        if (this.martaAlly.active) {
+          art.drawMarta(ctx, this.martaAlly.x, this.martaAlly.y, this.martaAlly.walkPhase, false, 1.32);
+        }
+
+        // Biel (protagonista)
+        const blink = this.player.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0;
+        if (!blink) {
+          art.drawBiel(
+            ctx,
+            this.player.x,
+            this.player.y,
+            this.player.facing,
+            this.player.walkPhase,
+            this.player.attackTimer > 0 ? 1 : 0,
+            this.player.dashTimer > 0 ? 1 : 0,
+            1.36
+          );
+        }
+
+        // Projectils
+        this.projectiles.forEach(pr => {
+          ctx.fillStyle = pr.color;
+          ctx.beginPath();
+          ctx.arc(pr.x, pr.y, pr.fromPlayer ? 5.5 : 6.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Partícules
+        this.particles.forEach(pt => {
+          ctx.globalAlpha = Math.max(0, pt.life * 1.6);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+      },
+
+      loop(ts) {
+        if (!this.lastTs) this.lastTs = ts;
+        const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+        this.lastTs = ts;
+
+        this.update(dt);
+        this.render();
+        this.rafId = requestAnimationFrame(t => this.loop(t));
+      }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      game.init();
+    });
+  </script>
+</body>
+</html>
